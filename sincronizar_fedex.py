@@ -26,9 +26,14 @@ Qué escribe (solo estas cuatro columnas, nunca otras):
 Modos (variable MODO):
   - "probar": solo muestra lo que cambiaría, sin escribir nada.
   - "escribir": guarda los cambios en Supabase.
-  - "historial": carga única de los movimientos de los envíos YA entregados
-    (de los últimos DIAS_ATRAS días) que todavía no los tienen. Solo escribe
-    la columna historial; no toca estado, fecha de entrega ni quién recibió.
+  - "historial": carga única de los movimientos de TODOS los envíos YA
+    entregados (sin límite de días) que no los tienen, o cuyas excepciones de
+    entrega no tienen la nota de FedEx ("detalle"). Solo escribe la columna
+    historial; no toca estado, fecha de entrega ni quién recibió. Nunca
+    reemplaza un historial por uno con menos movimientos.
+    Respaldo previo: tabla seguimiento_fedex_backup_20261130.
+  - "historial_probar": igual que "historial", pero solo muestra lo que
+    guardaría, sin escribir nada.
 """
 
 import os
@@ -87,12 +92,18 @@ def movimientos(res):
             continue
         loc = ev.get('scanLocation') or {}
         lugar = ', '.join(x for x in (loc.get('city'), loc.get('stateOrProvinceCode')) if x)
-        salida.append({
+        mov = {
             'fecha': ev['date'],
             'estado': ev.get('eventDescription') or ev.get('derivedStatus') or '',
             'tipo': ev.get('eventType') or '',   # OC = etiqueta creada, PU = retirado, DL = entregado…
             'lugar': lugar.title() if lugar.isupper() else lugar,
-        })
+        }
+        # Nota de FedEx en las excepciones (ej. "Se hizo una solicitud para
+        # cambiar esta fecha de entrega"); la app la muestra bajo el movimiento.
+        detalle = (ev.get('exceptionDescription') or '').strip()
+        if detalle:
+            mov['detalle'] = detalle
+        salida.append(mov)
     salida.sort(key=lambda x: x['fecha'])
     return salida
 
@@ -135,37 +146,70 @@ def traducir(res):
     return datos
 
 
-def cargar_historial_entregados(sb):
-    """Modo "historial": llena solo la columna historial de los ya entregados."""
-    desde = (datetime.now(timezone.utc) - timedelta(days=DIAS_ATRAS)).isoformat()
-    filas = (sb.table('seguimiento_fedex').select('id, orden_transporte, historial')
-               .eq('estado_envio', 'Entregado').gte('fecha_ingreso', desde).execute().data)
-    faltan = [f for f in filas if f.get('orden_transporte') and not f.get('historial')]
-    print(f'{len(faltan)} envíos entregados sin movimientos (de {len(filas)} entregados en los últimos {DIAS_ATRAS} días)\n')
+def es_excepcion(mov):
+    """Movimiento de "Excepción de entrega" (código DE)."""
+    return (mov.get('tipo') or '') == 'DE' or 'excepci' in (mov.get('estado') or '').lower()
+
+
+def falta_historial(h):
+    """True si al envío le faltan los movimientos, o la nota de alguna excepción."""
+    if not h:
+        return True
+    return any(es_excepcion(m) and not m.get('detalle') for m in h)
+
+
+def cargar_historial_entregados(sb, escribir=True):
+    """Modo "historial": llena o completa solo la columna historial de los ya entregados."""
+    filas, desde = [], 0
+    while True:   # de a 1000 filas (límite de Supabase por consulta)
+        lote = (sb.table('seguimiento_fedex').select('id, orden_transporte, historial')
+                  .eq('estado_envio', 'Entregado').order('id').range(desde, desde + 999).execute().data)
+        filas += lote
+        if len(lote) < 1000:
+            break
+        desde += 1000
+    faltan = [f for f in filas if (f.get('orden_transporte') or '').strip() and falta_historial(f.get('historial'))]
+    sin_nada = sum(1 for f in faltan if not f.get('historial'))
+    print(f'{len(faltan)} envíos entregados por completar (de {len(filas)} entregados): '
+          f'{sin_nada} sin movimientos y {len(faltan) - sin_nada} con excepciones sin nota\n')
     if not faltan:
         return
     token = token_fedex()
-    cargados = 0
+    cargados = sin_datos = sin_cambio = 0
     for i in range(0, len(faltan), POR_CONSULTA):
         grupo = faltan[i:i + POR_CONSULTA]
         resultados = rastrear(token, [f['orden_transporte'].strip() for f in grupo])
         for f in grupo:
             res = resultados.get(f['orden_transporte'].strip())
             historial = movimientos(res) if res and not res.get('error') else []
+            anterior = f.get('historial') or []
             if not historial:
-                print(f"  OT {f['orden_transporte']}: FedEx sin movimientos")
+                sin_datos += 1
+                print(f"  OT {f['orden_transporte']}: FedEx ya no tiene movimientos de este envío")
                 continue
-            sb.table('seguimiento_fedex').update({'historial': historial}).eq('id', f['id']).execute()
+            # Nunca se pierde información: si FedEx trae menos movimientos que
+            # los guardados, o lo mismo, no se toca.
+            if len(historial) < len(anterior) or historial == anterior:
+                sin_cambio += 1
+                print(f"  OT {f['orden_transporte']}: se mantiene lo guardado ({len(anterior)} movimientos)")
+                continue
+            if escribir:
+                sb.table('seguimiento_fedex').update({'historial': historial}).eq('id', f['id']).execute()
             cargados += 1
-            print(f"  OT {f['orden_transporte']}: {len(historial)} movimientos guardados")
+            notas = sum(1 for m in historial if m.get('detalle'))
+            print(f"  OT {f['orden_transporte']}: {len(anterior)} -> {len(historial)} movimientos"
+                  f" ({notas} con nota)" + ('' if escribir else '  [no guardado: prueba]'))
         time.sleep(1)
-    print(f'\n{cargados} envíos con movimientos cargados.')
+    print(f"\n{cargados} envíos {'actualizados' if escribir else 'se actualizarían (prueba, no se guardó nada)'}; "
+          f'{sin_datos} sin datos en FedEx; {sin_cambio} sin cambios.')
 
 
 def main():
-    if MODO == 'historial':
-        print('Modo: HISTORIAL (carga única de movimientos de los ya entregados)')
-        cargar_historial_entregados(create_client(SUPABASE_URL, SUPABASE_KEY))
+    if MODO in ('historial', 'historial_probar'):
+        escribir = MODO == 'historial'
+        print('Modo: HISTORIAL (carga única de movimientos de los ya entregados)'
+              + ('' if escribir else '  — PRUEBA: no se escribe nada'))
+        cargar_historial_entregados(create_client(SUPABASE_URL, SUPABASE_KEY), escribir)
         return
     print(f'Modo: {MODO.upper()}' + ('  (no se escribe nada)' if MODO != 'escribir' else ''))
     sb = create_client(SUPABASE_URL, SUPABASE_KEY)
