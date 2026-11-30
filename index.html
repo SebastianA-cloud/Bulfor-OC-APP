@@ -8694,7 +8694,7 @@ function fichaEnvioFedex(id, lista) {
         entregado,
         estado: e.estado_envio,
         problema: /retraso|reprogramada/i.test(e.estado_envio || ''),
-      })}</div>`,
+      })}${fxHistorialHtml(e)}</div>`,
     navegacion: idx === -1 ? null : {
       texto: `Envío ${idx + 1} de ${navLista.length}`,
       anterior: idx > 0 ? () => fedexAbrir(navLista[idx - 1].id) : null,
@@ -8772,6 +8772,37 @@ function fxRutaHtml(e, { entregado, estado, problema }) {
       det: entregado ? `${e.fecha_entrega ? `<b>${fDate(diaCL(e.fecha_entrega))}</b>` : ''}${e.recibido_por ? `<small>Recibió ${escapeHtml(e.recibido_por)}</small>` : ''}` : '' },
   ];
   return `<ol class="fx-ruta" style="grid-template-columns:repeat(${pasos.length}, 1fr)">${pasos.map(p => `<li class="${p.clase}"><span class="fx-ruta-punto"></span><div class="fx-ruta-paso">${escapeHtml(p.tit)}</div><div class="fx-ruta-det">${p.det}</div></li>`).join('')}</ol>`;
+}
+
+// "Historial de desplazamiento": todos los movimientos de FedEx (columna
+// "historial"), agrupados por día, con la hora, qué pasó, dónde y la nota de
+// FedEx si la hay (ej. "Se hizo una solicitud para cambiar esta fecha de
+// entrega"). Parte cerrado, debajo de la ruta. La fecha y la hora se leen tal
+// cual del texto de FedEx (hora local de donde ocurrió, igual que su página),
+// sin convertir de zona horaria, para no correr el día.
+function fxHistorialHtml(e) {
+  const h = (Array.isArray(e.historial) ? e.historial : []).filter(x => x && x.fecha);
+  if (!h.length) return '';
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const porDia = new Map();
+  [...h].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach(x => {
+    const dia = String(x.fecha).slice(0, 10);
+    if (!porDia.has(dia)) porDia.set(dia, []);
+    porDia.get(dia).push(x);
+  });
+  const filas = [...porDia.entries()].map(([dia, movs]) => {
+    const [a, m, d] = dia.split('-').map(Number);
+    const nombreDia = DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()] || '';
+    return `<div class="fx-mov-dia"><div class="fx-mov-fecha">${nombreDia}, ${fDate(dia)}</div><ul>
+      ${movs.map(x => {
+        const hora = /T(\d{2}:\d{2})/.exec(String(x.fecha))?.[1] || '';
+        const alerta = (x.tipo || '') === 'DE' || /excepci|exception/i.test(x.estado || '');
+        return `<li class="${alerta ? 'alerta' : ''}"><span class="fx-mov-hora">${hora}</span>
+          <span class="fx-mov-que"><b>${escapeHtml(x.estado || '—')}</b>${x.detalle ? `<small>${escapeHtml(x.detalle)}</small>` : ''}</span>
+          <span class="fx-mov-lugar">${escapeHtml(String(x.lugar || '').split(',')[0].trim())}</span></li>`;
+      }).join('')}</ul></div>`;
+  }).join('');
+  return `<details class="fx-mov"><summary>Historial de desplazamiento <span>(${h.length} movimiento${h.length === 1 ? '' : 's'})</span> <span class="fx-envio-flecha">⌄</span></summary>${filas}</details>`;
 }
 
 // Fecha y hora en hora de Chile (dd-mm-aaaa hh:mm).

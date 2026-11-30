@@ -87,12 +87,18 @@ def movimientos(res):
             continue
         loc = ev.get('scanLocation') or {}
         lugar = ', '.join(x for x in (loc.get('city'), loc.get('stateOrProvinceCode')) if x)
-        salida.append({
+        mov = {
             'fecha': ev['date'],
             'estado': ev.get('eventDescription') or ev.get('derivedStatus') or '',
             'tipo': ev.get('eventType') or '',   # OC = etiqueta creada, PU = retirado, DL = entregado…
             'lugar': lugar.title() if lugar.isupper() else lugar,
-        })
+        }
+        # Nota de FedEx en las excepciones (ej. "Se hizo una solicitud para
+        # cambiar esta fecha de entrega"); la app la muestra bajo el movimiento.
+        detalle = (ev.get('exceptionDescription') or '').strip()
+        if detalle:
+            mov['detalle'] = detalle
+        salida.append(mov)
     salida.sort(key=lambda x: x['fecha'])
     return salida
 
