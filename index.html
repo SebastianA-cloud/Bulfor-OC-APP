@@ -13704,7 +13704,8 @@ function fichaHospital(hospital) {
 
 // Pestañas de la ficha del hospital. "Contactos" (26-11-2026): las personas que
 // firman las OC del hospital en Mercado Público (lo guarda la sincronización).
-const HOSP_PESTANAS = [['productos', 'Productos que compra'], ['ordenes', 'Órdenes de compra'], ['contactos', 'Contactos']];
+// Nombres cortos (30-11-2026, pedido por Seba) para que las tres pestañas quepan en el celular.
+const HOSP_PESTANAS = [['productos', 'Productos'], ['ordenes', 'Órdenes'], ['contactos', 'Contactos']];
 
 function hospCambiarVista(vista) {
   const ficha = window.__hospFicha;
