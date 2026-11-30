@@ -1731,8 +1731,8 @@ tr.letra-plegable:hover td { color: var(--accent); }
 .fx-chip a:hover { text-decoration: underline; }
 /* FedEx: historial y estado lado a lado */
 .fx-abajo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; align-items: start; }
-.fx-hist-caja { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
-.fx-hist-caja .oc-fact-cab { margin-bottom: 10px; }
+.fx-mov-caja { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.fx-mov-caja .oc-fact-cab { margin-bottom: 10px; }
 @media (max-width: 700px) { .fx-abajo { grid-template-columns: 1fr; } }
 
 /* Órdenes de Elaboración (lista): celdas un poco más angostas para que las
@@ -1746,6 +1746,26 @@ tr.letra-plegable:hover td { color: var(--accent); }
 .panel-esquina .badge { font-size: 13px; padding: 6px 14px; font-family: var(--font); letter-spacing: 0; }
 /* Ruta del envío, de izquierda a derecha */
 .fx-ruta-caja { border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px 18px; margin-top: 14px; }
+/* Historial de desplazamiento (todos los movimientos de FedEx), plegable bajo la ruta */
+.fx-mov { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.fx-mov > summary { list-style: none; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+.fx-mov > summary::-webkit-details-marker { display: none; }
+.fx-mov > summary span:not(.fx-envio-flecha) { color: var(--text-3); font-weight: 400; }
+.fx-mov[open] .fx-envio-flecha { transform: rotate(180deg); margin-top: 4px; }
+.fx-mov-dia { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.fx-mov-dia:last-child { border-bottom: 0; }
+.fx-mov-fecha { font-size: 13px; color: var(--text-2); }
+.fx-mov-dia ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fx-mov-dia li { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; font-size: 13px; align-items: baseline; }
+.fx-mov-hora { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fx-mov-que small { display: block; color: var(--text-3); font-size: 12px; margin-top: 2px; }
+.fx-mov-lugar { color: var(--text-2); text-align: right; }
+.fx-mov-dia li.alerta .fx-mov-que b { color: var(--accent); }
+@media (max-width: 640px) {
+  .fx-mov-dia { grid-template-columns: 1fr; gap: 6px; }
+  .fx-mov-dia li { grid-template-columns: 40px 1fr; row-gap: 2px; }
+  .fx-mov-lugar { grid-column: 2; text-align: left; font-size: 12px; }
+}
 .fx-ruta-tit { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-3); font-weight: 700; margin-bottom: 14px; }
 .fx-ruta { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
 .fx-ruta li { position: relative; text-align: center; padding: 0 8px; }
@@ -2320,3 +2340,10 @@ body.modo-portal > *:not(#portal-trabajador):not(#toast-container):not(.modal-ov
    botones; el texto blanco se lee con contraste 6:1. */
 .page .table-card table > thead th { background: #A93226; color: #fff; }
 .rec-vistas button.active { background: var(--accent); color: #fff; }
+/* Licencias y ausencias (POS-AD-28): violeta, distinto de vacaciones, pendientes y feriados. */
+.vac-cal-chip.aus { background: #EDE7F6; color: #5E35B1; }
+.vac-leyenda.aus { background: #EDE7F6; border: 1px solid #5E35B1; }
+.portal-chip.aus { background: #EDE7F6; color: #5E35B1; }
+/* Opciones del permiso por horas en el portal (recuperar / descontar). */
+.portal-opcion { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius); margin-top: 6px; cursor: pointer; }
+.portal-opcion input { width: auto; margin-top: 3px; }
