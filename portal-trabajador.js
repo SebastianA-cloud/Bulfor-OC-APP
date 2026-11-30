@@ -103,6 +103,7 @@ async function portalRecargar() {
   vacSolicitudes  = datos.solicitudes || [];
   vacDistribucion = datos.distribucion || [];
   feriados        = datos.feriados || {};
+  vacHoras        = (datos.horas || []).map(h => ({ ...h, personal_id: datos.trabajador.id }));
   vacVersion++;
 }
 
@@ -193,7 +194,7 @@ function portalRender() {
   const dispHoy = redondear(s.periodos.filter(usableHoy).reduce((n, p) => n + p.disponibles, 0));
   const futuros = s.periodos.filter(p => !usableHoy(p) && p.disponibles > 0);
   const pendientes = solicitudes.filter(x => x.estado === 'pendiente');
-  const proxAprobada = solicitudes.filter(x => x.estado === 'aprobado' && x.fecha_inicio > hoy)
+  const proxAprobada = solicitudes.filter(x => x.estado === 'aprobado' && x.fecha_inicio > hoy && !esDiaDeHoras(x))
     .sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio))[0] || null;
   // Próximos 6 meses: aprobadas y pendientes (las pendientes van marcadas,
   // para que nadie las tome como fijas).
@@ -257,17 +258,22 @@ function portalRender() {
                 <div style="min-width:0">
                   <div style="font-weight:${e.propia ? 600 : 500}">${escapeHtml(e.nombre)}${e.propia ? ' <span style="color:var(--text-3);font-weight:400">(tú)</span>' : ''}</div>
                   ${e.estado === 'pendiente' ? '<span class="portal-chip warn" style="margin-top:3px">Pendiente de aprobación</span>' : ''}
+                  ${e.estado === 'ausente' ? '<span class="portal-chip aus" style="margin-top:3px">Ausente</span>' : ''}
                 </div>
                 <div style="color:var(--text-2);white-space:nowrap">${rangoLegible(e.fecha_inicio, e.fecha_fin)}</div>
               </div>`).join('')}
           </div>` : '<div class="portal-vacio">Nadie del equipo tiene vacaciones en los próximos 6 meses.</div>'}
-          <div class="portal-nota">Te sirve para no pedir las mismas fechas que un compañero. Las marcadas "Pendiente de aprobación" todavía no están confirmadas.</div>`)}
+          <div class="portal-nota">Dos personas no pueden salir a la vez, y mientras alguien está <strong>ausente</strong> (licencia u otra ausencia) no se aprueban vacaciones: elige fechas libres y convérsalas antes con tu equipo. Las marcadas "Pendiente de aprobación" todavía no están confirmadas.</div>`)}
+
+        ${portalSeccionHoras()}
 
         ${portalDesplegable('ayuda', '<i class="ti ti-help-circle" aria-hidden="true"></i> ¿Cómo funciona?', '', `
           <div class="portal-faq">
             <div><strong>¿Qué son los días hábiles?</strong>De lunes a viernes, sin contar feriados. Los fines de semana y feriados que caen dentro de tus vacaciones no se descuentan.</div>
             <div><strong>¿Cuándo sé si me aprobaron?</strong>Tu solicitud queda <em>Pendiente</em> hasta que Sebastián la revise. Verás la respuesta en "Mis solicitudes" (y te llegará un correo).</div>
             <div><strong>¿Me puedo arrepentir?</strong>Sí: mientras esté pendiente, ábrela en "Mis solicitudes" y toca <em>Anular solicitud</em>. Si ya está aprobada, habla con Sebastián.</div>
+            <div><strong>¿Puedo salir el mismo día que un compañero?</strong>No. Dos personas no salen de vacaciones a la vez, porque el resto del equipo queda con más trabajo. Tampoco se aprueban vacaciones mientras alguien está con licencia u otra ausencia. Por eso el portal no deja enviar esas fechas.</div>
+            <div><strong>¿Y los permisos por horas o medios días?</strong>Sebastián los anota y se van sumando. Cuando juntas una jornada completa, se descuenta 1 día de tus vacaciones. Los ves en "Mis permisos por horas".</div>
             <div><strong>¿Qué es un adelanto?</strong>Usar días de tu próximo período antes de la fecha en que lo ganas. Se puede, pero solo si ya lo conversaste con Sebastián.</div>
             <div><strong>¿Algo no cuadra?</strong>Si tus días no coinciden con lo que esperabas, habla con Sebastián para revisarlo.</div>
           </div>`)}
@@ -336,7 +342,7 @@ function portalHtmlCalendario() {
     grilla += `<div class="${clases.join(' ')}">
       <div class="vac-cal-num">${d.getDate()}</div>
       ${!fuera && esFeriado(iso) ? `<div class="vac-cal-feriado">${escapeHtml(feriados[iso])}</div>` : ''}
-      ${delDia.map(e => `<span class="vac-cal-chip${e.estado === 'pendiente' ? ' pend' : ''}${e.propia ? ' propia' : ''}" title="${escapeHtml(e.nombre)} — ${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.estado === 'pendiente' ? ' (pendiente de aprobación)' : ''}">${e.propia ? 'Tú' : primerNombre(e.nombre)}</span>`).join('')}
+      ${delDia.map(e => `<span class="vac-cal-chip${e.estado === 'pendiente' ? ' pend' : ''}${e.estado === 'ausente' ? ' aus' : ''}${e.propia ? ' propia' : ''}" title="${escapeHtml(e.nombre)} — ${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.estado === 'pendiente' ? ' (pendiente de aprobación)' : e.estado === 'ausente' ? ' (ausente)' : ''}">${e.propia ? 'Tú' : primerNombre(e.nombre)}</span>`).join('')}
     </div>`;
   }
 
@@ -352,6 +358,7 @@ function portalHtmlCalendario() {
       <span><span class="vac-leyenda ok"></span>Aprobadas</span>
       <span><span class="vac-leyenda pend"></span>Pendientes de aprobación</span>
       <span><span class="vac-leyenda fer"></span>Feriado</span>
+      <span><span class="vac-leyenda aus"></span>Ausente</span>
     </div>
     <div class="vac-cal-wrap">
       <div class="vac-cal-head">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x => `<div>${x}</div>`).join('')}</div>
@@ -363,8 +370,9 @@ function portalHtmlCalendario() {
           <div style="min-width:0">
             <div style="font-weight:${e.propia ? 600 : 500}">${escapeHtml(e.nombre)}${e.propia ? ' <span style="color:var(--text-3);font-weight:400">(tú)</span>' : ''}</div>
             ${e.estado === 'pendiente' ? '<span class="badge-estado warn" style="font-size:11px;padding:1px 8px;margin-top:3px;display:inline-flex">Pendiente de aprobación</span>' : ''}
+            ${e.estado === 'ausente' ? '<span class="portal-chip aus" style="margin-top:3px">Ausente</span>' : ''}
           </div>
-          <div style="color:var(--text-2);white-space:nowrap">${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.fecha_fin < hoy ? ' <span style="color:var(--text-3)">(ya tomadas)</span>' : ''}</div>
+          <div style="color:var(--text-2);white-space:nowrap">${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.fecha_fin < hoy && e.estado !== 'ausente' ? ' <span style="color:var(--text-3)">(ya tomadas)</span>' : ''}</div>
         </div>`).join('') : `<div class="portal-vacio">Nadie del equipo tiene vacaciones en ${MESES_NOMBRE[mes].toLowerCase()}.</div>`}
     </div>`;
 }
@@ -397,13 +405,13 @@ function portalTarjetaSolicitud(sol) {
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
         <div style="min-width:0">
           <div style="font-weight:600">${rangoLegible(sol.fecha_inicio, sol.fecha_fin)} de ${vacFecha(sol.fecha_inicio).getFullYear()}</div>
-          <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">${sol.dias_habiles} día${Number(sol.dias_habiles) === 1 ? '' : 's'} hábil${Number(sol.dias_habiles) === 1 ? '' : 'es'} · ${sol.origen === 'portal' ? 'pedida por ti' : 'registrada por la oficina'}</div>
+          <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">${sol.dias_habiles} día${Number(sol.dias_habiles) === 1 ? '' : 's'} hábil${Number(sol.dias_habiles) === 1 ? '' : 'es'} · ${sol.origen === 'portal' ? 'pedida por ti' : sol.origen === 'horas' ? 'descontado por permisos por horas' : 'registrada por la oficina'}</div>
         </div>
         ${badgeVac(estado)}
       </div>
       ${pasos}
       ${(() => { const a = adelantoDeSolicitud(sol); return a.length && sol.estado !== 'cancelado' && sol.estado !== 'rechazado' ? `<div style="font-size:12px;color:var(--amber);margin-top:8px"><strong>Adelanto:</strong> ${textoAdelanto(a)}.</div>` : ''; })()}
-      ${obs ? `<div style="font-size:12.5px;color:var(--text-2);margin-top:8px">Tu comentario: ${escapeHtml(obs)}</div>` : ''}
+      ${obs ? `<div style="font-size:12.5px;color:var(--text-2);margin-top:8px">${sol.origen === 'horas' ? '' : 'Tu comentario: '}${escapeHtml(obs)}</div>` : ''}
       ${respuesta && (sol.estado === 'rechazado' || sol.estado === 'aprobado') ? `<div class="portal-respuesta"><strong>Respuesta de Sebastián:</strong> ${escapeHtml(respuesta)}</div>` : ''}
       ${sol.estado === 'pendiente' ? `<div style="margin-top:10px"><button class="page-btn" style="padding:6px 12px;font-size:12.5px" onclick="portalAnular(${sol.id}, this)">Anular solicitud</button></div>` : ''}
     </div>`;
@@ -464,9 +472,11 @@ function portalRecalcular() {
   const corridos = vacDiasCorridos(desde, hasta);
   const noHab = detalleNoHabiles(desde, hasta);
   const saldo = saldoDeTrabajador(t.id);
-  const cruce = vacSolicitudes.find(x => (x.estado === 'aprobado' || x.estado === 'pendiente')
+  const cruce = vacSolicitudes.find(x => (x.estado === 'aprobado' || x.estado === 'pendiente') && !esDiaDeHoras(x)
     && x.fecha_inicio <= hasta && x.fecha_fin >= desde);
-  const equipo = portalEquipo.filter(e => !e.propia && e.fecha_inicio <= hasta && e.fecha_fin >= desde);
+  const cruzan = portalEquipo.filter(e => !e.propia && e.fecha_inicio <= hasta && e.fecha_fin >= desde);
+  const equipo = cruzan.filter(e => e.estado !== 'ausente');
+  const ausentes = cruzan.filter(e => e.estado === 'ausente');
 
   const motivos = [];
   if (noHab.findes.length) motivos.push(`${noHab.findes.length} día${noHab.findes.length === 1 ? '' : 's'} de fin de semana`);
@@ -487,10 +497,15 @@ function portalRecalcular() {
     if (adel.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Estás adelantando vacaciones:</strong> ${textoAdelanto(adel)}. Envíala solo si ya lo conversaste con Sebastián; la solicitud le llegará marcada como adelanto.</div>`;
   }
   if (cruce) { html += `<div class="portal-aviso err" style="margin-top:8px">Ya tienes vacaciones ${cruce.estado === 'pendiente' ? 'pedidas' : 'aprobadas'} que se cruzan con esas fechas (${rangoLegible(cruce.fecha_inicio, cruce.fecha_fin)}).</div>`; ok = false; }
-  // No bloquea: avisa, y Sebastián decide al aprobar.
-  if (equipo.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Ojo: esas fechas chocan con las de otra persona.</strong>
+  // Regla del POS-AD-28: dos personas no salen a la vez, y no se aprueban
+  // vacaciones mientras alguien está ausente. No deja enviar (la base
+  // también lo revisa en portal_solicitar).
+  if (equipo.length) { html += `<div class="portal-aviso err" style="margin-top:8px"><strong>Esas fechas chocan con las vacaciones de otra persona.</strong>
     ${equipo.map(e => `<div style="margin-top:4px">• ${escapeHtml(e.nombre)}: ${rangoLegible(e.fecha_inicio, e.fecha_fin)} (${e.estado === 'pendiente' ? 'pedidas antes, por aprobar' : 'aprobadas'})</div>`).join('')}
-    <div style="margin-top:6px">Puedes enviar igual tu solicitud; Sebastián decidirá.</div></div>`;
+    <div style="margin-top:6px">Dos personas no pueden salir a la vez. Conversa con tu equipo y elige otras fechas.</div></div>`; ok = false; }
+  if (ausentes.length) { html += `<div class="portal-aviso err" style="margin-top:8px"><strong>En esas fechas hay un compañero ausente.</strong>
+    ${ausentes.map(e => `<div style="margin-top:4px">• ${escapeHtml(e.nombre)}: ${rangoLegible(e.fecha_inicio, e.fecha_fin)}</div>`).join('')}
+    <div style="margin-top:6px">Mientras alguien está con licencia u otra ausencia no se aprueban vacaciones. Elige otras fechas.</div></div>`; ok = false; }
   out.innerHTML = html;
   btn.disabled = !ok;
 }
@@ -677,4 +692,31 @@ async function portalQuitarAcceso(personalId, btn) {
     toast(e.message, 'err');
     btn.disabled = false; btn.textContent = 'Quitar acceso';
   }
+}
+
+// ─── Mis permisos por horas ────────────────────────────────────────────────
+// Los anota Sebastián; se suman y, al completar una jornada, la base
+// descuenta 1 día de vacaciones (ver licencias-permisos.js). Solo aparece si
+// el trabajador tiene alguno.
+function portalSeccionHoras() {
+  const t = portalDatos.trabajador;
+  const lista = vacHoras || [];
+  if (!lista.length) return '';
+  const jornada = Number(t.horas_dia) || 8.4;
+  const acumuladas = redondear(lista.filter(h => !h.solicitud_id).reduce((n, h) => n + Number(h.horas), 0));
+  const pct = Math.min(100, Math.round(acumuladas / jornada * 100));
+  const fh = n => String(redondear(Number(n) || 0)).replace('.', ',') + ' h';
+  const dias = vacSolicitudes.filter(x => esDiaDeHoras(x) && x.estado === 'aprobado').length;
+  return portalDesplegable('horas', '<i class="ti ti-clock-hour-4" aria-hidden="true"></i> Mis permisos por horas', `${fh(acumuladas)} de ${fh(jornada)}`, `
+    <div class="portal-tarjeta">
+      <div style="font-size:13px">Llevas <strong>${fh(acumuladas)}</strong> acumuladas. Al juntar <strong>${fh(jornada)}</strong> (una jornada) se descuenta 1 día de vacaciones.</div>
+      <div class="portal-barra" style="margin-top:8px"><span class="pend" style="width:${pct}%"></span></div>
+      ${dias ? `<div style="font-size:12px;color:var(--text-2);margin-top:6px">Ya se ${dias === 1 ? 'descontó 1 día' : 'descontaron ' + dias + ' días'} por permisos (aparece${dias === 1 ? '' : 'n'} en "Mis solicitudes").</div>` : ''}
+    </div>
+    <div class="portal-tarjeta" style="padding:4px 14px">
+      ${lista.map(h => `<div class="portal-fila-equipo">
+        <div style="min-width:0"><div style="font-weight:500">${fDate(h.fecha)}</div>${h.motivo ? `<div style="font-size:12px;color:var(--text-3)">${escapeHtml(h.motivo)}</div>` : ''}</div>
+        <div style="white-space:nowrap;color:var(--text-2)">${fh(h.horas)}${h.solicitud_id ? ' <span style="color:var(--text-3)">(ya descontada)</span>' : ''}</div>
+      </div>`).join('')}
+    </div>`);
 }
