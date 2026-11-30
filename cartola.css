@@ -1,0 +1,10 @@
+/* Cruce con cartola (Cobranza) — ventana de revisión antes de marcar pagos */
+.ct-shell { padding: 22px 24px; max-height: 90vh; overflow-y: auto; }
+.ct-resumen { font-size: 14px; line-height: 1.5; margin: 6px 0 14px; }
+.ct-sub { font-size: 14px; margin: 14px 0 8px; }
+.ct-tabla-wrap { overflow-x: auto; }
+.ct-tabla { width: 100%; min-width: 620px; font-size: 13px; }
+.ct-tabla td, .ct-tabla th { vertical-align: top; }
+.ct-nota { font-size: 12px; color: var(--text-3); }
+.ct-sin-calce { margin-top: 16px; }
+.ct-sin-calce summary { cursor: pointer; font-weight: 600; font-size: 14px; }

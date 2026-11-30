@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="guias-cot.css">
 <link rel="stylesheet" href="oportunidades.css">
 <link rel="stylesheet" href="contactos.css">
+<link rel="stylesheet" href="cartola.css">
 <link rel="stylesheet" href="competencia.css">
 </head>
 <body>
@@ -947,6 +948,8 @@
       </div>
       <button class="page-btn" style="padding:8px 14px;white-space:nowrap" onclick="document.getElementById('pagos-file-listado').click()"><i class="ti ti-upload" aria-hidden="true"></i> Subir listado de pagos</button>
       <input type="file" id="pagos-file-listado" accept=".xlsm,.xlsx" style="display:none" onchange="importarListadoPagos(this.files[0])">
+      <button class="page-btn" style="padding:8px 14px;white-space:nowrap" title="Cruza los abonos de la cartola del banco con las facturas pendientes (para hospitales que no aparecen en el listado de pagos)" onclick="document.getElementById('pagos-file-cartola').click()"><i class="ti ti-building-bank" aria-hidden="true"></i> Cruzar cartola</button>
+      <input type="file" id="pagos-file-cartola" accept=".xlsx,.xls" multiple style="display:none" onchange="cruzarCartolas(this.files)">
       <button class="page-btn btn-graficos" style="padding:8px 14px;white-space:nowrap" data-page-btn="pagos-graficos" onclick="irAModuloPagina('facturas','pagos-graficos')"><i class="ti ti-chart-bar" aria-hidden="true"></i> Gráficos de cobros</button>
     </div>
     <div id="pagos-import-log" style="display:none;margin-bottom:14px"></div>
@@ -1238,6 +1241,7 @@
 <script src="permisos.js"></script>
 <script src="oportunidades.js"></script>
 <script src="contactos.js"></script>
+<script src="cartola.js"></script>
 <script src="portal-trabajador.js"></script>
 <script src="licencias-permisos.js"></script>
 <script src="ver-contrasena.js"></script>
