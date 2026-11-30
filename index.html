@@ -8888,7 +8888,8 @@ let vacSolicitudes    = [];   // vacaciones registradas
 let vacDistribucion   = [];   // de qué período sale cada tramo de días
 let feriados          = {};   // 'YYYY-MM-DD' -> nombre del feriado
 let vacAusencias      = [];   // licencias y otras ausencias (licencias-permisos.js)
-let vacHoras          = [];   // permisos por horas o medios días (licencias-permisos.js)
+let vacPermisos       = [];   // permisos por horas o medios días (licencias-permisos.js)
+let vacRecuperaciones = [];   // horas recuperadas informadas por los trabajadores (licencias-permisos.js)
 
 let vacTab       = 'resumen';
 let vacCalendario = null;     // {anio, mes} del calendario, se fija al iniciar
@@ -9082,12 +9083,12 @@ function solicitudesDe(personalId) {
 }
 function vacacionesVigentes(personalId) {
   const hoy = vacHoy();
-  return vacSolicitudes.find(s => s.personal_id === personalId && s.estado === 'aprobado' && !esDiaDeHoras(s)
+  return vacSolicitudes.find(s => s.personal_id === personalId && s.estado === 'aprobado'
     && s.fecha_inicio <= hoy && hoy <= s.fecha_fin) || null;
 }
 function proximasVacacionesDe(personalId) {
   const hoy = vacHoy();
-  return vacSolicitudes.filter(s => s.personal_id === personalId && !esDiaDeHoras(s)
+  return vacSolicitudes.filter(s => s.personal_id === personalId
       && (s.estado === 'aprobado' || s.estado === 'pendiente') && s.fecha_inicio > hoy)
     .sort((a,b) => a.fecha_inicio.localeCompare(b.fecha_inicio))[0] || null;
 }
@@ -9128,11 +9129,10 @@ function sugerirDistribucion(personalId, dias, excluirSolicitud) {
 
 // Quién más estará de vacaciones en esas fechas. En la app de administración
 // no bloquea: avisa (POS-AD-28: dos personas no salen a la vez), y la
-// decisión final la toma quien aprueba. Los días armados con permisos por
-// horas no cuentan: esa persona sí estuvo trabajando.
+// decisión final la toma quien aprueba.
 function solapamientos(personalId, desde, hasta, excluirSolicitud) {
   return vacSolicitudes.filter(s =>
-      s.id !== excluirSolicitud && !esDiaDeHoras(s) &&
+      s.id !== excluirSolicitud &&
       (s.estado === 'aprobado' || s.estado === 'pendiente') &&
       s.fecha_inicio <= hasta && s.fecha_fin >= desde)
     .map(s => ({ ...s, mismo: s.personal_id === personalId }))
@@ -9427,7 +9427,7 @@ function renderVacResumen(cont) {
   const activos = personal.filter(p => p.estado === 'activo');
   const deVacacionesHoy = activos.filter(p => vacacionesVigentes(p.id));
   const proximas = vacSolicitudes
-    .filter(s => (s.estado === 'aprobado' || s.estado === 'pendiente') && s.fecha_inicio > hoy && !esDiaDeHoras(s))
+    .filter(s => (s.estado === 'aprobado' || s.estado === 'pendiente') && s.fecha_inicio > hoy)
     .sort((a,b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
   const pendientes = vacSolicitudes.filter(s => s.estado === 'pendiente');
   const diasDisponibles = redondear(activos.reduce((s,p) => s + saldoHoyYProximos(p.id).hoy, 0));
@@ -9526,6 +9526,8 @@ function alertasVacaciones() {
     texto: `<strong>${escapeHtml(p.nombre)}</strong> no tiene ningún período con días asignados.`,
     onclick: `navReset();abrirPerfilVacaciones(${p.id})` }));
 
+  // Permisos por horas y recuperaciones esperando respuesta (licencias-permisos.js).
+  if (typeof alertasPermisos === 'function') out.push(...alertasPermisos());
   return out;
 }
 
@@ -9612,7 +9614,7 @@ function renderVacCalendario(cont) {
   const celdas = Math.ceil((offset + ultimo.getDate()) / 7) * 7;
 
   const desdeVista = inicioGrilla, hastaVista = vacSumarDias(inicioGrilla, celdas - 1);
-  const enVista = vacSolicitudes.filter(s => (s.estado === 'aprobado' || s.estado === 'pendiente') && !esDiaDeHoras(s)
+  const enVista = vacSolicitudes.filter(s => (s.estado === 'aprobado' || s.estado === 'pendiente')
     && s.fecha_inicio <= hastaVista && s.fecha_fin >= desdeVista);
   const ausenciasVista = vacAusencias.filter(a => a.fecha_inicio <= hastaVista && a.fecha_fin >= desdeVista);
 
@@ -10282,7 +10284,6 @@ function abrirDetalleSolicitud(id) {
           También de vacaciones en estas fechas: ${otros.map(o => escapeHtml(nombreDe(o.personal_id))).join(', ')}. Según el POS-AD-28, dos personas no salen a la vez.
         </div>` : ''}
         ${avisoAusenciasHTML(s.personal_id, s.fecha_inicio, s.fecha_fin)}
-        ${s.origen === 'horas' ? '<div style="font-size:12.5px;color:var(--text-2);margin-bottom:16px">Día descontado automáticamente al juntar permisos por horas. Para corregirlo, borra el permiso en la pestaña Licencias y permisos.</div>' : ''}
 
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border)">
           <div style="display:flex;gap:8px;flex-wrap:wrap">

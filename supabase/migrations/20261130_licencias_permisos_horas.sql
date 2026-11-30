@@ -9,25 +9,23 @@
 --     vacaciones en esas fechas: tabla nueva personal_ausencias, que también
 --     bloquea el envío desde el portal y se ve en el calendario del equipo
 --     solo como "Ausente" (sin el motivo, que es dato sensible).
---  3. Permisos por horas o medios días: se anotan en vacaciones_horas y se
---     acumulan; cada vez que suman una jornada completa (personal.horas_dia)
---     se descuenta 1 día de vacaciones con una solicitud aprobada de origen
---     'horas' (del período más antiguo con saldo, como todo lo demás).
+--  3. Permisos por horas o medios días (permisos_horas): se piden (desde el
+--     portal o los registra la oficina) indicando si esas horas se
+--     RECUPERARÁN otro día o se DESCONTARÁN de la remuneración. NO se
+--     descuentan de las vacaciones (decisión de Seba). Las horas a recuperar
+--     forman un saldo; el trabajador va informando qué día recupera y cuántas
+--     horas (permisos_recuperaciones) y la oficina lo confirma.
 -- ═══════════════════════════════════════════════════════════════════════════
 
--- ─── Jornada diaria de cada trabajador (para convertir horas en días) ──────
+-- ─── Jornada diaria de cada trabajador (para calcular "medio día") ─────────
 -- 8,4 h = jornada de 42 horas semanales repartida de lunes a viernes.
 alter table public.personal add column if not exists horas_dia numeric(4,2) not null default 8.4
   check (horas_dia > 0 and horas_dia <= 12);
-comment on column public.personal.horas_dia is 'Horas de una jornada diaria; con esta cifra los permisos por horas se convierten en días de vacaciones.';
+comment on column public.personal.horas_dia is 'Horas de una jornada diaria; sirve para calcular medio día en los permisos por horas.';
 
--- ─── Origen nuevo de solicitudes: 'horas' (día armado con permisos) ────────
-alter table public.vacaciones_solicitudes drop constraint if exists vacaciones_solicitudes_origen_check;
-alter table public.vacaciones_solicitudes add constraint vacaciones_solicitudes_origen_check
-  check (origen = any (array['app','excel','portal','horas']));
 alter table public.vacaciones_bitacora drop constraint if exists vacaciones_bitacora_entidad_check;
 alter table public.vacaciones_bitacora add constraint vacaciones_bitacora_entidad_check
-  check (entidad = any (array['personal','periodo','solicitud','distribucion','ausencia','horas']));
+  check (entidad = any (array['personal','periodo','solicitud','distribucion','ausencia','permiso','recuperacion']));
 
 -- ─── Licencias y ausencias ─────────────────────────────────────────────────
 create table if not exists public.personal_ausencias (
@@ -46,28 +44,52 @@ create index if not exists personal_ausencias_fechas on public.personal_ausencia
 comment on table public.personal_ausencias is 'Licencias médicas y otras ausencias. Mientras alguien está ausente no se aprueban vacaciones de otros (POS-AD-28).';
 
 -- ─── Permisos por horas o medios días ──────────────────────────────────────
-create table if not exists public.vacaciones_horas (
-  id           bigint generated always as identity primary key,
-  personal_id  bigint not null references public.personal(id) on delete cascade,
-  fecha        date   not null,
-  horas        numeric(5,2) not null check (horas > 0 and horas <= 12),
-  motivo       text,
-  -- Cuando las horas acumuladas completan un día, quedan ligadas a la
-  -- solicitud (origen 'horas') que descontó ese día.
-  solicitud_id bigint references public.vacaciones_solicitudes(id) on delete set null,
-  creado_por   text,
-  created_at   timestamptz not null default now()
+create table if not exists public.permisos_horas (
+  id              bigint generated always as identity primary key,
+  personal_id     bigint not null references public.personal(id) on delete cascade,
+  fecha           date   not null,
+  horas           numeric(5,2) not null check (horas > 0 and horas <= 12),
+  motivo          text,
+  -- recuperar: las devuelve trabajando otro día; descontar: se descuentan del sueldo.
+  modalidad       text   not null default 'recuperar' check (modalidad in ('recuperar','descontar')),
+  estado          text   not null default 'pendiente' check (estado in ('pendiente','aprobado','rechazado','anulado')),
+  origen          text   not null default 'app' check (origen in ('app','portal')),
+  respuesta       text,
+  creado_por      text,
+  actualizado_por text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
 );
-create index if not exists vacaciones_horas_personal on public.vacaciones_horas (personal_id, fecha);
-comment on table public.vacaciones_horas is 'Permisos por horas o medios días; al sumar una jornada se descuenta 1 día de vacaciones.';
+create index if not exists permisos_horas_personal on public.permisos_horas (personal_id, fecha);
+comment on table public.permisos_horas is 'Permisos por horas o medios días. Se recuperan otro día o se descuentan de la remuneración; nunca de las vacaciones (POS-AD-28).';
+
+-- Días en que el trabajador recupera horas de permiso. Lo informa él (portal)
+-- o la oficina; cuenta para el saldo cuando la oficina lo confirma.
+create table if not exists public.permisos_recuperaciones (
+  id              bigint generated always as identity primary key,
+  personal_id     bigint not null references public.personal(id) on delete cascade,
+  fecha           date   not null,
+  horas           numeric(5,2) not null check (horas > 0 and horas <= 12),
+  detalle         text,
+  estado          text   not null default 'informada' check (estado in ('informada','confirmada','rechazada')),
+  origen          text   not null default 'app' check (origen in ('app','portal')),
+  respuesta       text,
+  creado_por      text,
+  actualizado_por text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index if not exists permisos_recuperaciones_personal on public.permisos_recuperaciones (personal_id, fecha);
+comment on table public.permisos_recuperaciones is 'Horas recuperadas de permisos: el trabajador informa el día y las horas; la oficina confirma.';
 
 -- ─── RLS: igual que las demás tablas de vacaciones ─────────────────────────
 alter table public.personal_ausencias enable row level security;
-alter table public.vacaciones_horas   enable row level security;
+alter table public.permisos_horas          enable row level security;
+alter table public.permisos_recuperaciones enable row level security;
 do $$
 declare t text;
 begin
-  foreach t in array array['personal_ausencias','vacaciones_horas'] loop
+  foreach t in array array['personal_ausencias','permisos_horas','permisos_recuperaciones'] loop
     execute format('drop policy if exists leer_autenticados on public.%I', t);
     execute format('drop policy if exists escribir_editores on public.%I', t);
     execute format('drop policy if exists actualizar_editores on public.%I', t);
@@ -88,131 +110,87 @@ begin
   end loop;
 end $$;
 
--- ─── Convertir horas acumuladas en días de vacaciones ──────────────────────
--- Mientras las horas sin convertir sumen una jornada o más, crea una
--- solicitud aprobada de 1 día (origen 'horas') con fecha del permiso que
--- completó la jornada. Si el último permiso sobrepasa la jornada, se parte en
--- dos: lo usado queda en la solicitud y el resto sigue acumulado.
--- Si no hay saldo, las horas quedan acumuladas y se devuelve un aviso.
--- Corre con los permisos de quien llama (RLS: solo editores escriben).
-create or replace function public.vac_convertir_horas(p_personal_id bigint, p_usuario text)
-returns jsonb language plpgsql set search_path = public, pg_temp as $$
+-- ─── Portal: pedir y anular permisos por horas ─────────────────────────────
+create or replace function public.portal_pedir_permiso(p_fecha date, p_horas numeric, p_motivo text, p_modalidad text)
+returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  v_jornada numeric;
-  v_suma    numeric;
-  v_falta   numeric;
-  v_sol     bigint;
-  v_periodo bigint;
-  v_fecha   date;
-  v_detalle text;
-  v_n       int := 0;
-  v_aviso   text;
-  r         record;
+  v_pid   bigint := public.portal_mi_ficha();
+  v_email text   := coalesce(auth.jwt() ->> 'email', 'trabajador');
+  v_hoy   date   := (now() at time zone 'America/Santiago')::date;
+  v_id    bigint;
 begin
-  select horas_dia into v_jornada from public.personal where id = p_personal_id;
-  if v_jornada is null then raise exception 'El trabajador % no existe.', p_personal_id; end if;
-
-  loop
-    select coalesce(sum(horas), 0) into v_suma
-      from public.vacaciones_horas where personal_id = p_personal_id and solicitud_id is null;
-    exit when v_suma < v_jornada;
-
-    -- Período más antiguo con al menos 1 día libre.
-    select p.id into v_periodo from public.vacaciones_periodos p
-     where p.personal_id = p_personal_id and p.dias_totales - public.vac_dias_usados(p.id) >= 1
-     order by p.anio_inicio limit 1;
-    if v_periodo is null then
-      v_aviso := 'Las horas completan un día, pero no hay saldo de vacaciones para descontarlo: quedan acumuladas.';
-      exit;
-    end if;
-
-    -- Toma los permisos más antiguos hasta completar la jornada.
-    v_falta := v_jornada; v_detalle := ''; v_fecha := null;
-    insert into public.vacaciones_solicitudes
-      (personal_id, fecha_inicio, fecha_fin, dias_habiles, estado, observaciones, excepcion_saldo, origen, creado_por, actualizado_por)
-    values (p_personal_id, current_date, current_date, 1, 'aprobado', null, false, 'horas', p_usuario, p_usuario)
-    returning id into v_sol;
-    for r in select * from public.vacaciones_horas
-              where personal_id = p_personal_id and solicitud_id is null
-              order by fecha, id loop
-      exit when v_falta <= 0;
-      if r.horas <= v_falta then
-        update public.vacaciones_horas set solicitud_id = v_sol where id = r.id;
-        v_falta := v_falta - r.horas;
-        v_detalle := v_detalle || to_char(r.fecha, 'DD-MM') || ' ' || public.vac_num(r.horas) || ' h, ';
-      else
-        -- Se parte: la parte usada queda en la solicitud, el resto sigue acumulado.
-        update public.vacaciones_horas set horas = v_falta, solicitud_id = v_sol where id = r.id;
-        insert into public.vacaciones_horas (personal_id, fecha, horas, motivo, creado_por)
-        values (r.personal_id, r.fecha, r.horas - v_falta, coalesce(r.motivo || ' ', '') || '(saldo)', r.creado_por);
-        v_detalle := v_detalle || to_char(r.fecha, 'DD-MM') || ' ' || public.vac_num(v_falta) || ' h, ';
-        v_falta := 0;
-      end if;
-      v_fecha := r.fecha;
-    end loop;
-
-    update public.vacaciones_solicitudes
-       set fecha_inicio = v_fecha, fecha_fin = v_fecha,
-           observaciones = 'Permisos por horas acumulados: ' || rtrim(v_detalle, ', ')
-     where id = v_sol;
-    insert into public.vacaciones_distribucion (solicitud_id, periodo_id, dias) values (v_sol, v_periodo, 1);
-    perform public.vac_verificar_saldo(p_personal_id, array[v_periodo]);
-    insert into public.vacaciones_bitacora (entidad, entidad_id, personal_id, accion, detalle, usuario)
-    values ('solicitud', v_sol, p_personal_id, 'crear',
-            '1 día descontado por permisos por horas (' || rtrim(v_detalle, ', ') || ')', p_usuario);
-    v_n := v_n + 1;
-  end loop;
-
-  select coalesce(sum(horas), 0) into v_suma
-    from public.vacaciones_horas where personal_id = p_personal_id and solicitud_id is null;
-  return jsonb_build_object('dias_descontados', v_n, 'horas_acumuladas', v_suma, 'jornada', v_jornada, 'aviso', v_aviso);
-end $$;
-
--- Registrar un permiso por horas (o medio día) y convertir si completa un día.
-create or replace function public.vac_registrar_horas(p_personal_id bigint, p_fecha date, p_horas numeric, p_motivo text, p_usuario text)
-returns jsonb language plpgsql set search_path = public, pg_temp as $$
-declare v_id bigint;
-begin
-  if p_fecha is null then raise exception 'Indica la fecha del permiso.'; end if;
-  if p_horas is null or p_horas <= 0 then raise exception 'Indica cuántas horas.'; end if;
-  insert into public.vacaciones_horas (personal_id, fecha, horas, motivo, creado_por)
-  values (p_personal_id, p_fecha, p_horas, nullif(trim(p_motivo), ''), p_usuario)
+  if v_pid is null then raise exception 'Tu cuenta no está vinculada a una ficha de trabajador activa. Habla con Sebastián.'; end if;
+  if p_fecha is null then raise exception 'Indica el día del permiso.'; end if;
+  if p_fecha < v_hoy - 30 or p_fecha > v_hoy + 180 then raise exception 'La fecha del permiso está fuera de rango.'; end if;
+  if p_horas is null or p_horas <= 0 or p_horas > 12 then raise exception 'Indica cuántas horas (entre 0,5 y 12).'; end if;
+  if p_modalidad not in ('recuperar','descontar') then raise exception 'Indica si recuperarás las horas o se descontarán.'; end if;
+  if length(coalesce(p_motivo, '')) > 300 then raise exception 'El motivo es demasiado largo (máximo 300 caracteres).'; end if;
+  insert into public.permisos_horas (personal_id, fecha, horas, motivo, modalidad, estado, origen, creado_por, actualizado_por)
+  values (v_pid, p_fecha, p_horas, nullif(trim(p_motivo), ''), p_modalidad, 'pendiente', 'portal', v_email, v_email)
   returning id into v_id;
   insert into public.vacaciones_bitacora (entidad, entidad_id, personal_id, accion, detalle, usuario)
-  values ('horas', v_id, p_personal_id, 'crear',
-          format('Permiso por horas · %s · %s h%s', p_fecha, public.vac_num(p_horas),
-                 coalesce(' · ' || nullif(trim(p_motivo), ''), '')), p_usuario);
-  return public.vac_convertir_horas(p_personal_id, p_usuario);
+  values ('permiso', v_id, v_pid, 'crear',
+          format('Permiso pedido desde el portal · %s · %s h · %s', p_fecha, public.vac_num(p_horas),
+                 case p_modalidad when 'recuperar' then 'a recuperar' else 'a descontar de la remuneración' end), v_email);
+  return v_id;
 end $$;
 
--- Borrar un permiso por horas. Si ya formaba parte de un día descontado,
--- ese día se anula, sus otras horas vuelven a quedar acumuladas y se
--- recalcula (puede volver a armarse el día con las horas que queden).
-create or replace function public.vac_borrar_horas(p_id bigint, p_usuario text)
-returns jsonb language plpgsql set search_path = public, pg_temp as $$
-declare v_h public.vacaciones_horas%rowtype;
+create or replace function public.portal_anular_permiso(p_id bigint)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_pid bigint := public.portal_mi_ficha(); v_email text := coalesce(auth.jwt() ->> 'email', 'trabajador');
 begin
-  select * into v_h from public.vacaciones_horas where id = p_id;
-  if not found then raise exception 'Ese permiso ya no existe.'; end if;
-  if v_h.solicitud_id is not null then
-    update public.vacaciones_horas set solicitud_id = null where solicitud_id = v_h.solicitud_id;
-    perform public.vac_cambiar_estado(v_h.solicitud_id, 'cancelado', p_usuario, 'Se borró un permiso por horas de este día');
-  end if;
-  delete from public.vacaciones_horas where id = p_id;
+  if v_pid is null then raise exception 'Tu cuenta no está vinculada a una ficha de trabajador activa.'; end if;
+  update public.permisos_horas set estado = 'anulado', actualizado_por = v_email, updated_at = now()
+   where id = p_id and personal_id = v_pid and estado = 'pendiente';
+  if not found then raise exception 'Solo puedes anular permisos que estén pendientes.'; end if;
   insert into public.vacaciones_bitacora (entidad, entidad_id, personal_id, accion, detalle, usuario)
-  values ('horas', p_id, v_h.personal_id, 'borrar',
-          format('Permiso por horas borrado · %s · %s h', v_h.fecha, public.vac_num(v_h.horas)), p_usuario);
-  return public.vac_convertir_horas(v_h.personal_id, p_usuario);
+  values ('permiso', p_id, v_pid, 'estado', 'Anulado por el trabajador desde el portal', v_email);
 end $$;
 
-revoke all on function public.vac_convertir_horas(bigint,text) from public, anon;
-revoke all on function public.vac_registrar_horas(bigint,date,numeric,text,text) from public, anon;
-revoke all on function public.vac_borrar_horas(bigint,text) from public, anon;
-grant execute on function public.vac_convertir_horas(bigint,text) to authenticated;
-grant execute on function public.vac_registrar_horas(bigint,date,numeric,text,text) to authenticated;
-grant execute on function public.vac_borrar_horas(bigint,text) to authenticated;
+-- ─── Portal: informar y anular recuperaciones de horas ─────────────────────
+create or replace function public.portal_informar_recuperacion(p_fecha date, p_horas numeric, p_detalle text)
+returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_pid   bigint := public.portal_mi_ficha();
+  v_email text   := coalesce(auth.jwt() ->> 'email', 'trabajador');
+  v_hoy   date   := (now() at time zone 'America/Santiago')::date;
+  v_id    bigint;
+begin
+  if v_pid is null then raise exception 'Tu cuenta no está vinculada a una ficha de trabajador activa. Habla con Sebastián.'; end if;
+  if p_fecha is null then raise exception 'Indica el día en que recuperas.'; end if;
+  if p_fecha < v_hoy - 60 or p_fecha > v_hoy + 90 then raise exception 'La fecha está fuera de rango.'; end if;
+  if p_horas is null or p_horas <= 0 or p_horas > 12 then raise exception 'Indica cuántas horas (entre 0,5 y 12).'; end if;
+  if length(coalesce(p_detalle, '')) > 300 then raise exception 'El detalle es demasiado largo (máximo 300 caracteres).'; end if;
+  insert into public.permisos_recuperaciones (personal_id, fecha, horas, detalle, estado, origen, creado_por, actualizado_por)
+  values (v_pid, p_fecha, p_horas, nullif(trim(p_detalle), ''), 'informada', 'portal', v_email, v_email)
+  returning id into v_id;
+  insert into public.vacaciones_bitacora (entidad, entidad_id, personal_id, accion, detalle, usuario)
+  values ('recuperacion', v_id, v_pid, 'crear',
+          format('Recuperación informada desde el portal · %s · %s h', p_fecha, public.vac_num(p_horas)), v_email);
+  return v_id;
+end $$;
 
--- ─── Portal: calendario con ausencias (sin motivo) y sin días de horas ─────
+create or replace function public.portal_anular_recuperacion(p_id bigint)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_pid bigint := public.portal_mi_ficha(); v_email text := coalesce(auth.jwt() ->> 'email', 'trabajador');
+begin
+  if v_pid is null then raise exception 'Tu cuenta no está vinculada a una ficha de trabajador activa.'; end if;
+  delete from public.permisos_recuperaciones where id = p_id and personal_id = v_pid and estado = 'informada';
+  if not found then raise exception 'Solo puedes quitar recuperaciones que aún no estén confirmadas.'; end if;
+  insert into public.vacaciones_bitacora (entidad, entidad_id, personal_id, accion, detalle, usuario)
+  values ('recuperacion', p_id, v_pid, 'borrar', 'Quitada por el trabajador desde el portal', v_email);
+end $$;
+
+revoke all on function public.portal_pedir_permiso(date,numeric,text,text) from public, anon;
+revoke all on function public.portal_anular_permiso(bigint) from public, anon;
+revoke all on function public.portal_informar_recuperacion(date,numeric,text) from public, anon;
+revoke all on function public.portal_anular_recuperacion(bigint) from public, anon;
+grant execute on function public.portal_pedir_permiso(date,numeric,text,text) to authenticated;
+grant execute on function public.portal_anular_permiso(bigint) to authenticated;
+grant execute on function public.portal_informar_recuperacion(date,numeric,text) to authenticated;
+grant execute on function public.portal_anular_recuperacion(bigint) to authenticated;
+
+-- ─── Portal: calendario con ausencias (solo "ausente", sin motivo) ─────────
 create or replace function public.portal_calendario(p_desde date, p_hasta date)
 returns table (nombre text, fecha_inicio date, fecha_fin date, propia boolean, estado text)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -225,7 +203,7 @@ begin
       select pe.nombre, s.fecha_inicio, s.fecha_fin, (pe.id = v_pid), s.estado
         from public.vacaciones_solicitudes s
         join public.personal pe on pe.id = s.personal_id
-       where s.estado in ('aprobado', 'pendiente') and s.origen <> 'horas' and pe.estado = 'activo'
+       where s.estado in ('aprobado', 'pendiente') and pe.estado = 'activo'
          and s.fecha_inicio <= p_hasta and s.fecha_fin >= p_desde
       union all
       -- Ausencias: solo "ausente", nunca el tipo ni la observación.
@@ -236,7 +214,7 @@ begin
     ) x order by 2;
 end $$;
 
--- ─── Portal: mis datos ahora incluye mis permisos por horas y mi jornada ────
+-- ─── Portal: mis datos ahora incluye mis permisos, recuperaciones y jornada ─
 create or replace function public.portal_mis_datos()
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare v_pid bigint := public.portal_mi_ficha();
@@ -263,9 +241,10 @@ begin
                                 from public.vacaciones_distribucion d
                                 join public.vacaciones_solicitudes s on s.id = d.solicitud_id
                                where s.personal_id = v_pid), '[]'::jsonb),
-    'horas', coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'fecha', h.fecha, 'horas', h.horas,
-                                          'motivo', h.motivo, 'solicitud_id', h.solicitud_id) order by h.fecha desc, h.id desc)
-                         from public.vacaciones_horas h where h.personal_id = v_pid), '[]'::jsonb),
+    'permisos', coalesce((select jsonb_agg((to_jsonb(h) - 'creado_por' - 'actualizado_por' - 'created_at' - 'updated_at') order by h.fecha desc, h.id desc)
+                            from public.permisos_horas h where h.personal_id = v_pid), '[]'::jsonb),
+    'recuperaciones', coalesce((select jsonb_agg((to_jsonb(r) - 'creado_por' - 'actualizado_por' - 'created_at' - 'updated_at') order by r.fecha desc, r.id desc)
+                                  from public.permisos_recuperaciones r where r.personal_id = v_pid), '[]'::jsonb),
     'feriados', coalesce((select jsonb_object_agg(fecha, nombre) from public.feriados), '{}'::jsonb)
   );
 end $$;
@@ -302,7 +281,7 @@ begin
   if v_dias = 0 then raise exception 'Esas fechas no tienen días hábiles: son fin de semana o feriado.'; end if;
 
   if exists (select 1 from public.vacaciones_solicitudes
-              where personal_id = v_pid and estado in ('pendiente','aprobado') and origen <> 'horas'
+              where personal_id = v_pid and estado in ('pendiente','aprobado')
                 and fecha_inicio <= p_fin and fecha_fin >= p_inicio) then
     raise exception 'Ya tienes vacaciones pedidas o aprobadas que se cruzan con esas fechas.';
   end if;
@@ -310,7 +289,7 @@ begin
   -- Regla del POS-AD-28: dos personas del equipo no salen en la misma fecha.
   select string_agg(distinct split_part(pe.nombre, ' ', 1), ', ') into v_choque
     from public.vacaciones_solicitudes s join public.personal pe on pe.id = s.personal_id
-   where s.personal_id <> v_pid and s.estado in ('pendiente','aprobado') and s.origen <> 'horas'
+   where s.personal_id <> v_pid and s.estado in ('pendiente','aprobado')
      and pe.estado = 'activo' and s.fecha_inicio <= p_fin and s.fecha_fin >= p_inicio;
   if v_choque is not null then
     raise exception 'Esas fechas chocan con las vacaciones de %. Dos personas no pueden salir a la vez: conversa con tu equipo y elige otras fechas.', v_choque;
