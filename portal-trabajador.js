@@ -103,6 +103,8 @@ async function portalRecargar() {
   vacSolicitudes  = datos.solicitudes || [];
   vacDistribucion = datos.distribucion || [];
   feriados        = datos.feriados || {};
+  vacPermisos       = datos.permisos || [];
+  vacRecuperaciones = datos.recuperaciones || [];
   vacVersion++;
 }
 
@@ -257,17 +259,22 @@ function portalRender() {
                 <div style="min-width:0">
                   <div style="font-weight:${e.propia ? 600 : 500}">${escapeHtml(e.nombre)}${e.propia ? ' <span style="color:var(--text-3);font-weight:400">(tú)</span>' : ''}</div>
                   ${e.estado === 'pendiente' ? '<span class="portal-chip warn" style="margin-top:3px">Pendiente de aprobación</span>' : ''}
+                  ${e.estado === 'ausente' ? '<span class="portal-chip aus" style="margin-top:3px">Ausente</span>' : ''}
                 </div>
                 <div style="color:var(--text-2);white-space:nowrap">${rangoLegible(e.fecha_inicio, e.fecha_fin)}</div>
               </div>`).join('')}
           </div>` : '<div class="portal-vacio">Nadie del equipo tiene vacaciones en los próximos 6 meses.</div>'}
-          <div class="portal-nota">Te sirve para no pedir las mismas fechas que un compañero. Las marcadas "Pendiente de aprobación" todavía no están confirmadas.</div>`)}
+          <div class="portal-nota">Dos personas no pueden salir a la vez, y mientras alguien está <strong>ausente</strong> (licencia u otra ausencia) no se aprueban vacaciones: elige fechas libres y convérsalas antes con tu equipo. Las marcadas "Pendiente de aprobación" todavía no están confirmadas.</div>`)}
+
+        ${portalSeccionHoras()}
 
         ${portalDesplegable('ayuda', '<i class="ti ti-help-circle" aria-hidden="true"></i> ¿Cómo funciona?', '', `
           <div class="portal-faq">
             <div><strong>¿Qué son los días hábiles?</strong>De lunes a viernes, sin contar feriados. Los fines de semana y feriados que caen dentro de tus vacaciones no se descuentan.</div>
             <div><strong>¿Cuándo sé si me aprobaron?</strong>Tu solicitud queda <em>Pendiente</em> hasta que Sebastián la revise. Verás la respuesta en "Mis solicitudes" (y te llegará un correo).</div>
             <div><strong>¿Me puedo arrepentir?</strong>Sí: mientras esté pendiente, ábrela en "Mis solicitudes" y toca <em>Anular solicitud</em>. Si ya está aprobada, habla con Sebastián.</div>
+            <div><strong>¿Puedo salir el mismo día que un compañero?</strong>No. Dos personas no salen de vacaciones a la vez, porque el resto del equipo queda con más trabajo. Tampoco se aprueban vacaciones mientras alguien está con licencia u otra ausencia. Por eso el portal no deja enviar esas fechas.</div>
+            <div><strong>¿Y los permisos por horas o medios días?</strong>Pídelos en "Mis permisos por horas". Al pedirlo eliges si esas horas las <em>recuperarás</em> otro día o se <em>descontarán de tu sueldo</em>; no se descuentan de tus vacaciones. Si las recuperas, avisa en esa misma sección qué día las recuperas y cuántas horas; Sebastián lo confirma y tu saldo baja.</div>
             <div><strong>¿Qué es un adelanto?</strong>Usar días de tu próximo período antes de la fecha en que lo ganas. Se puede, pero solo si ya lo conversaste con Sebastián.</div>
             <div><strong>¿Algo no cuadra?</strong>Si tus días no coinciden con lo que esperabas, habla con Sebastián para revisarlo.</div>
           </div>`)}
@@ -336,7 +343,7 @@ function portalHtmlCalendario() {
     grilla += `<div class="${clases.join(' ')}">
       <div class="vac-cal-num">${d.getDate()}</div>
       ${!fuera && esFeriado(iso) ? `<div class="vac-cal-feriado">${escapeHtml(feriados[iso])}</div>` : ''}
-      ${delDia.map(e => `<span class="vac-cal-chip${e.estado === 'pendiente' ? ' pend' : ''}${e.propia ? ' propia' : ''}" title="${escapeHtml(e.nombre)} — ${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.estado === 'pendiente' ? ' (pendiente de aprobación)' : ''}">${e.propia ? 'Tú' : primerNombre(e.nombre)}</span>`).join('')}
+      ${delDia.map(e => `<span class="vac-cal-chip${e.estado === 'pendiente' ? ' pend' : ''}${e.estado === 'ausente' ? ' aus' : ''}${e.propia ? ' propia' : ''}" title="${escapeHtml(e.nombre)} — ${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.estado === 'pendiente' ? ' (pendiente de aprobación)' : e.estado === 'ausente' ? ' (ausente)' : ''}">${e.propia ? 'Tú' : primerNombre(e.nombre)}</span>`).join('')}
     </div>`;
   }
 
@@ -352,6 +359,7 @@ function portalHtmlCalendario() {
       <span><span class="vac-leyenda ok"></span>Aprobadas</span>
       <span><span class="vac-leyenda pend"></span>Pendientes de aprobación</span>
       <span><span class="vac-leyenda fer"></span>Feriado</span>
+      <span><span class="vac-leyenda aus"></span>Ausente</span>
     </div>
     <div class="vac-cal-wrap">
       <div class="vac-cal-head">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(x => `<div>${x}</div>`).join('')}</div>
@@ -363,8 +371,9 @@ function portalHtmlCalendario() {
           <div style="min-width:0">
             <div style="font-weight:${e.propia ? 600 : 500}">${escapeHtml(e.nombre)}${e.propia ? ' <span style="color:var(--text-3);font-weight:400">(tú)</span>' : ''}</div>
             ${e.estado === 'pendiente' ? '<span class="badge-estado warn" style="font-size:11px;padding:1px 8px;margin-top:3px;display:inline-flex">Pendiente de aprobación</span>' : ''}
+            ${e.estado === 'ausente' ? '<span class="portal-chip aus" style="margin-top:3px">Ausente</span>' : ''}
           </div>
-          <div style="color:var(--text-2);white-space:nowrap">${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.fecha_fin < hoy ? ' <span style="color:var(--text-3)">(ya tomadas)</span>' : ''}</div>
+          <div style="color:var(--text-2);white-space:nowrap">${rangoLegible(e.fecha_inicio, e.fecha_fin)}${e.fecha_fin < hoy && e.estado !== 'ausente' ? ' <span style="color:var(--text-3)">(ya tomadas)</span>' : ''}</div>
         </div>`).join('') : `<div class="portal-vacio">Nadie del equipo tiene vacaciones en ${MESES_NOMBRE[mes].toLowerCase()}.</div>`}
     </div>`;
 }
@@ -466,7 +475,9 @@ function portalRecalcular() {
   const saldo = saldoDeTrabajador(t.id);
   const cruce = vacSolicitudes.find(x => (x.estado === 'aprobado' || x.estado === 'pendiente')
     && x.fecha_inicio <= hasta && x.fecha_fin >= desde);
-  const equipo = portalEquipo.filter(e => !e.propia && e.fecha_inicio <= hasta && e.fecha_fin >= desde);
+  const cruzan = portalEquipo.filter(e => !e.propia && e.fecha_inicio <= hasta && e.fecha_fin >= desde);
+  const equipo = cruzan.filter(e => e.estado !== 'ausente');
+  const ausentes = cruzan.filter(e => e.estado === 'ausente');
 
   const motivos = [];
   if (noHab.findes.length) motivos.push(`${noHab.findes.length} día${noHab.findes.length === 1 ? '' : 's'} de fin de semana`);
@@ -487,10 +498,15 @@ function portalRecalcular() {
     if (adel.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Estás adelantando vacaciones:</strong> ${textoAdelanto(adel)}. Envíala solo si ya lo conversaste con Sebastián; la solicitud le llegará marcada como adelanto.</div>`;
   }
   if (cruce) { html += `<div class="portal-aviso err" style="margin-top:8px">Ya tienes vacaciones ${cruce.estado === 'pendiente' ? 'pedidas' : 'aprobadas'} que se cruzan con esas fechas (${rangoLegible(cruce.fecha_inicio, cruce.fecha_fin)}).</div>`; ok = false; }
-  // No bloquea: avisa, y Sebastián decide al aprobar.
-  if (equipo.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Ojo: esas fechas chocan con las de otra persona.</strong>
+  // Regla del POS-AD-28: dos personas no salen a la vez, y no se aprueban
+  // vacaciones mientras alguien está ausente. No deja enviar (la base
+  // también lo revisa en portal_solicitar).
+  if (equipo.length) { html += `<div class="portal-aviso err" style="margin-top:8px"><strong>Esas fechas chocan con las vacaciones de otra persona.</strong>
     ${equipo.map(e => `<div style="margin-top:4px">• ${escapeHtml(e.nombre)}: ${rangoLegible(e.fecha_inicio, e.fecha_fin)} (${e.estado === 'pendiente' ? 'pedidas antes, por aprobar' : 'aprobadas'})</div>`).join('')}
-    <div style="margin-top:6px">Puedes enviar igual tu solicitud; Sebastián decidirá.</div></div>`;
+    <div style="margin-top:6px">Dos personas no pueden salir a la vez. Conversa con tu equipo y elige otras fechas.</div></div>`; ok = false; }
+  if (ausentes.length) { html += `<div class="portal-aviso err" style="margin-top:8px"><strong>En esas fechas hay un compañero ausente.</strong>
+    ${ausentes.map(e => `<div style="margin-top:4px">• ${escapeHtml(e.nombre)}: ${rangoLegible(e.fecha_inicio, e.fecha_fin)}</div>`).join('')}
+    <div style="margin-top:6px">Mientras alguien está con licencia u otra ausencia no se aprueban vacaciones. Elige otras fechas.</div></div>`; ok = false; }
   out.innerHTML = html;
   btn.disabled = !ok;
 }
@@ -677,4 +693,155 @@ async function portalQuitarAcceso(personalId, btn) {
     toast(e.message, 'err');
     btn.disabled = false; btn.textContent = 'Quitar acceso';
   }
+}
+
+
+// ─── Mis permisos por horas ────────────────────────────────────────────────
+// El trabajador pide permisos por horas o medio día eligiendo si las horas
+// se RECUPERARÁN o se DESCONTARÁN de su remuneración (nunca de las
+// vacaciones), e informa los días en que recupera. Sebastián aprueba o
+// confirma desde la oficina (licencias-permisos.js).
+const PORTAL_EST_PERMISO = { pendiente: ['Pendiente', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'err'], anulado: ['Anulado', 'neutral'] };
+const PORTAL_EST_RECUP = { informada: ['Por confirmar', 'warn'], confirmada: ['Confirmada', 'ok'], rechazada: ['Rechazada', 'err'] };
+const portalFh = n => String(redondear(Number(n) || 0)).replace('.', ',') + ' h';
+
+function portalSaldoPermisos() {
+  const aprob = (vacPermisos || []).filter(x => x.estado === 'aprobado' && x.modalidad === 'recuperar').reduce((n, x) => n + Number(x.horas), 0);
+  const recup = (vacRecuperaciones || []).filter(x => x.estado === 'confirmada').reduce((n, x) => n + Number(x.horas), 0);
+  const informadas = (vacRecuperaciones || []).filter(x => x.estado === 'informada').reduce((n, x) => n + Number(x.horas), 0);
+  return { porRecuperar: redondear(aprob - recup), informadas: redondear(informadas) };
+}
+
+function portalSeccionHoras() {
+  const perm = vacPermisos || [], rec = vacRecuperaciones || [];
+  const s = portalSaldoPermisos();
+  const pendientes = perm.filter(x => x.estado === 'pendiente').length;
+  const resumen = s.porRecuperar > 0 ? `<span class="portal-chip warn" style="white-space:nowrap">debes recuperar ${portalFh(s.porRecuperar)}</span>`
+    : pendientes ? `<span class="portal-chip warn">${pendientes} pendiente${pendientes === 1 ? '' : 's'}</span>` : (perm.length ? 'al día' : '');
+  const chip = ([t, c]) => `<span class="badge-estado ${c}" style="font-size:11px;padding:1px 8px">${t}</span>`;
+  return portalDesplegable('horas', '<i class="ti ti-clock-hour-4" aria-hidden="true"></i> Mis permisos por horas', resumen, `
+    <div class="portal-tarjeta">
+      <div style="font-size:13px">${s.porRecuperar > 0
+        ? `Debes recuperar <strong>${portalFh(s.porRecuperar)}</strong>. Cuando recuperes, avisa qué día y cuántas horas con el botón de abajo.`
+        : 'No tienes horas pendientes por recuperar.'}${s.informadas ? ` Tienes ${portalFh(s.informadas)} informadas esperando confirmación.` : ''}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="page-btn" style="padding:7px 12px" onclick="portalAbrirPermiso()"><i class="ti ti-clock-plus" aria-hidden="true"></i> Pedir permiso</button>
+        <button class="page-btn" style="padding:7px 12px" onclick="portalAbrirRecuperacion()"><i class="ti ti-clock-check" aria-hidden="true"></i> Informar horas recuperadas</button>
+      </div>
+    </div>
+    ${perm.length ? `<div class="portal-subtitulo" style="font-size:12.5px;font-weight:600;margin:10px 2px 6px">Mis permisos</div>
+    <div class="portal-tarjeta" style="padding:4px 14px">${perm.map(x => `
+      <div class="portal-fila-equipo">
+        <div style="min-width:0">
+          <div style="font-weight:500">${fDate(x.fecha)} · ${portalFh(x.horas)}</div>
+          <div style="font-size:12px;color:var(--text-3)">${x.modalidad === 'recuperar' ? 'A recuperar' : 'Se descuenta del sueldo'}${x.motivo ? ' · ' + escapeHtml(x.motivo) : ''}</div>
+          ${x.respuesta ? `<div style="font-size:12px;color:var(--text-2)">Respuesta: ${escapeHtml(x.respuesta)}</div>` : ''}
+        </div>
+        <div style="text-align:right">${chip(PORTAL_EST_PERMISO[x.estado])}
+          ${x.estado === 'pendiente' ? `<div><button class="page-btn" style="padding:3px 8px;font-size:12px;margin-top:4px" onclick="portalAnularPermiso(${x.id}, this)">Anular</button></div>` : ''}</div>
+      </div>`).join('')}</div>` : ''}
+    ${rec.length ? `<div class="portal-subtitulo" style="font-size:12.5px;font-weight:600;margin:10px 2px 6px">Horas recuperadas</div>
+    <div class="portal-tarjeta" style="padding:4px 14px">${rec.map(x => `
+      <div class="portal-fila-equipo">
+        <div style="min-width:0">
+          <div style="font-weight:500">${fDate(x.fecha)} · ${portalFh(x.horas)}</div>
+          ${x.detalle ? `<div style="font-size:12px;color:var(--text-3)">${escapeHtml(x.detalle)}</div>` : ''}
+          ${x.respuesta ? `<div style="font-size:12px;color:var(--text-2)">Respuesta: ${escapeHtml(x.respuesta)}</div>` : ''}
+        </div>
+        <div style="text-align:right">${chip(PORTAL_EST_RECUP[x.estado])}
+          ${x.estado === 'informada' ? `<div><button class="page-btn" style="padding:3px 8px;font-size:12px;margin-top:4px" onclick="portalQuitarRecuperacion(${x.id}, this)">Quitar</button></div>` : ''}</div>
+      </div>`).join('')}</div>` : ''}
+    <div class="portal-nota">Los permisos por horas <strong>no</strong> se descuentan de tus vacaciones: o recuperas las horas otro día, o se descuentan de tu remuneración.</div>`);
+}
+
+function portalModalSimple(id, titulo, sub, cuerpo) {
+  cerrarTodosLosModales();
+  portalRegistrarModal(id);
+  const modal = document.createElement('div');
+  modal.id = id;
+  modal.className = 'modal-overlay';
+  modal.onclick = e => { if (e.target === modal) cerrarTodosLosModales(); };
+  modal.innerHTML = `
+    <div class="modal-shell modal-sm" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div style="flex:1"><div style="font-size:16px;font-weight:600">${titulo}</div><div style="font-size:12px;color:var(--text-2);margin-top:2px">${sub}</div></div>
+        <button onclick="cerrarTodosLosModales()" class="modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">${cuerpo}</div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+function portalAbrirPermiso() {
+  const j = Number(portalDatos.trabajador.horas_dia) || 8.4;
+  portalModalSimple('portal-permiso-overlay', 'Pedir permiso por horas', 'Sebastián lo revisará y verás la respuesta aquí.', `
+    <div class="portal-fechas">
+      <label>Día del permiso<input type="date" id="pp-fecha" value="${vacHoy()}"></label>
+      <label>Horas<input type="number" id="pp-horas" min="0.5" max="12" step="0.5" placeholder="Ej. 2"></label>
+    </div>
+    <div style="margin:6px 0 12px"><button class="page-btn" type="button" style="padding:5px 10px;font-size:12.5px" onclick="document.getElementById('pp-horas').value='${redondear(j / 2)}'">Medio día (${portalFh(j / 2)})</button></div>
+    <div class="portal-paso-titulo" style="margin-top:4px">¿Qué pasa con esas horas?</div>
+    <label class="portal-opcion"><input type="radio" name="pp-modo" value="recuperar" checked> <span><strong>Las recuperaré otro día.</strong> Después avisas aquí qué día recuperas y cuántas horas.</span></label>
+    <label class="portal-opcion"><input type="radio" name="pp-modo" value="descontar"> <span><strong>Que se descuenten de mi sueldo.</strong></span></label>
+    <label style="display:block;font-size:12.5px;color:var(--text-2);margin-top:10px">Motivo (opcional)
+      <input type="text" id="pp-motivo" maxlength="300" placeholder="Ej.: control médico, trámite" style="width:100%;margin-top:4px;padding:8px 10px"></label>
+    <div class="portal-aviso warn" style="margin-top:10px">Los permisos por horas no se descuentan de tus vacaciones.</div>
+    <div id="pp-error" class="portal-aviso err" style="display:none;margin-top:10px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="page-btn" style="padding:8px 14px" onclick="cerrarTodosLosModales()">Cancelar</button>
+      <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="portalEnviarPermiso(this)">Enviar</button>
+    </div>`);
+}
+async function portalEnviarPermiso(btn) {
+  const err = document.getElementById('pp-error'); err.style.display = 'none';
+  const modo = (document.querySelector('input[name="pp-modo"]:checked') || {}).value;
+  btn.disabled = true;
+  try {
+    await rpcVac('portal_pedir_permiso', { p_fecha: document.getElementById('pp-fecha').value || null,
+      p_horas: Number(document.getElementById('pp-horas').value) || null,
+      p_motivo: document.getElementById('pp-motivo').value.trim() || null, p_modalidad: modo });
+    await portalRecargar(); cerrarTodosLosModales(); portalRender();
+    toast('Permiso enviado. Te avisaremos la respuesta aquí.');
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; btn.disabled = false; }
+}
+
+function portalAbrirRecuperacion() {
+  const s = portalSaldoPermisos();
+  portalModalSimple('portal-recup-overlay', 'Informar horas recuperadas', s.porRecuperar > 0 ? `Debes recuperar ${portalFh(s.porRecuperar)}.` : 'Indica el día y las horas que recuperas.', `
+    <div class="portal-fechas">
+      <label>Día en que recuperas<input type="date" id="pr-fecha" value="${vacHoy()}"></label>
+      <label>Horas recuperadas<input type="number" id="pr-horas" min="0.5" max="12" step="0.5" placeholder="Ej. 1,5"></label>
+    </div>
+    <label style="display:block;font-size:12.5px;color:var(--text-2);margin-top:10px">Detalle (opcional)
+      <input type="text" id="pr-detalle" maxlength="300" placeholder="Ej.: me quedo hasta las 20:00" style="width:100%;margin-top:4px;padding:8px 10px"></label>
+    <div style="font-size:12px;color:var(--text-2);margin-top:8px">Puedes avisar el mismo día o antes, si ya sabes cuándo recuperarás. Sebastián lo confirma y entonces baja tu saldo.</div>
+    <div id="pr-error" class="portal-aviso err" style="display:none;margin-top:10px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="page-btn" style="padding:8px 14px" onclick="cerrarTodosLosModales()">Cancelar</button>
+      <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="portalEnviarRecuperacion(this)">Enviar</button>
+    </div>`);
+}
+async function portalEnviarRecuperacion(btn) {
+  const err = document.getElementById('pr-error'); err.style.display = 'none';
+  btn.disabled = true;
+  try {
+    await rpcVac('portal_informar_recuperacion', { p_fecha: document.getElementById('pr-fecha').value || null,
+      p_horas: Number(document.getElementById('pr-horas').value) || null,
+      p_detalle: document.getElementById('pr-detalle').value.trim() || null });
+    await portalRecargar(); cerrarTodosLosModales(); portalRender();
+    toast('Listo: Sebastián confirmará las horas recuperadas.');
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; btn.disabled = false; }
+}
+
+async function portalAnularPermiso(id, btn) {
+  if (!confirm('¿Anular este permiso pendiente?')) return;
+  btn.disabled = true;
+  try { await rpcVac('portal_anular_permiso', { p_id: id }); await portalRecargar(); portalRender(); toast('Permiso anulado'); }
+  catch (e) { toast(e.message, 'err'); btn.disabled = false; }
+}
+async function portalQuitarRecuperacion(id, btn) {
+  if (!confirm('¿Quitar este aviso de horas recuperadas?')) return;
+  btn.disabled = true;
+  try { await rpcVac('portal_anular_recuperacion', { p_id: id }); await portalRecargar(); portalRender(); toast('Aviso quitado'); }
+  catch (e) { toast(e.message, 'err'); btn.disabled = false; }
 }

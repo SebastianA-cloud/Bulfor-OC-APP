@@ -1239,6 +1239,7 @@
 <script src="oportunidades.js"></script>
 <script src="contactos.js"></script>
 <script src="portal-trabajador.js"></script>
+<script src="licencias-permisos.js"></script>
 <script src="ver-contrasena.js"></script>
 <script>
 // ─── CONFIG ────────────────────────────────────────────────────────────────
@@ -8917,6 +8918,9 @@ let vacPeriodos       = [];   // días asignados por trabajador y período
 let vacSolicitudes    = [];   // vacaciones registradas
 let vacDistribucion   = [];   // de qué período sale cada tramo de días
 let feriados          = {};   // 'YYYY-MM-DD' -> nombre del feriado
+let vacAusencias      = [];   // licencias y otras ausencias (licencias-permisos.js)
+let vacPermisos       = [];   // permisos por horas o medios días (licencias-permisos.js)
+let vacRecuperaciones = [];   // horas recuperadas informadas por los trabajadores (licencias-permisos.js)
 
 let vacTab       = 'resumen';
 let vacCalendario = null;     // {anio, mes} del calendario, se fija al iniciar
@@ -9154,8 +9158,9 @@ function sugerirDistribucion(personalId, dias, excluirSolicitud) {
   return { tramos, faltante: redondear(Math.max(0, resto)), saldo };
 }
 
-// Quién más estará de vacaciones en esas fechas. No bloquea: avisa, para
-// que la decisión operativa la tome una persona.
+// Quién más estará de vacaciones en esas fechas. En la app de administración
+// no bloquea: avisa (POS-AD-28: dos personas no salen a la vez), y la
+// decisión final la toma quien aprueba.
 function solapamientos(personalId, desde, hasta, excluirSolicitud) {
   return vacSolicitudes.filter(s =>
       s.id !== excluirSolicitud &&
@@ -9174,6 +9179,7 @@ async function cargarRRHH() {
     fetchAll('vacaciones_distribucion', 'select=*'),
     fetchAll('feriados', 'select=*&order=fecha.asc'),
   ]);
+  await cargarAusenciasYHoras();
   personal        = Array.isArray(perR)   ? perR   : [];
   vacPeriodos     = Array.isArray(perioR) ? perioR : [];
   vacSolicitudes  = Array.isArray(solR)   ? solR   : [];
@@ -9195,6 +9201,7 @@ async function recargarVacaciones() {
   if (Array.isArray(perioR)) vacPeriodos = perioR;
   if (Array.isArray(solR))   vacSolicitudes = solR;
   if (Array.isArray(distR))  vacDistribucion = distR;
+  await cargarAusenciasYHoras();
   vacVersion++;
 }
 
@@ -9330,6 +9337,7 @@ function abrirFormPersonal(id) {
           ${campoRRHH('pf-email', 'Correo', `<input type="text" id="pf-email" value="${v('email')}" style="padding-left:12px">`)}
           ${campoRRHH('pf-telefono', 'Teléfono', `<input type="text" id="pf-telefono" value="${v('telefono')}" style="padding-left:12px">`)}
         </div>
+        ${campoRRHH('pf-horas-dia', 'Horas de una jornada diaria (para los permisos por horas)', `<input type="number" id="pf-horas-dia" min="1" max="12" step="0.1" value="${(p && p.horas_dia) || 8.4}" style="padding-left:12px;max-width:160px">`)}
         <div id="pf-error" style="display:none;font-size:12px;color:var(--red);margin-bottom:10px"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
           <div>${p ? `<button class="page-btn" style="padding:8px 14px;color:var(--red)" onclick="eliminarTrabajador(${p.id}, this)">Eliminar</button>` : ''}</div>
@@ -9363,6 +9371,9 @@ async function guardarTrabajador(id, btn) {
     email:         document.getElementById('pf-email').value.trim()    || null,
     telefono:      document.getElementById('pf-telefono').value.trim() || null,
   };
+  // Jornada diaria: solo se envía si es válida (la columna llega con la migración del 30-11-2026).
+  const horasDia = Number((document.getElementById('pf-horas-dia') || {}).value);
+  if (horasDia > 0 && horasDia <= 12) payload.horas_dia = horasDia;
   const original = btn.textContent;
   btn.disabled = true; btn.textContent = 'Guardando…';
   try {
@@ -9425,7 +9436,7 @@ function renderVacaciones() {
   const tabs = document.getElementById('vac-tabs');
   if (!tabs) return;
   tabs.innerHTML = [
-    ['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario'], ['historial', 'Historial'],
+    ['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario'], ['licencias', 'Licencias y permisos'], ['historial', 'Historial'],
   ].map(([id, label]) => `<button class="fpp-status-tab${vacTab === id ? ' active' : ''}" onclick="cambiarTabVac('${id}')">${label}</button>`).join('');
 
   const cont = document.getElementById('vac-contenido');
@@ -9438,6 +9449,7 @@ function renderVacaciones() {
   if (vacTab === 'personal')   return renderVacPersonal(cont);
   if (vacTab === 'calendario') return renderVacCalendario(cont);
   if (vacTab === 'historial')  return renderVacHistorial(cont);
+  if (vacTab === 'licencias')  return renderVacLicencias(cont);
 }
 
 // ─── Pestaña Resumen ───────────────────────────────────────────────────────
@@ -9545,6 +9557,8 @@ function alertasVacaciones() {
     texto: `<strong>${escapeHtml(p.nombre)}</strong> no tiene ningún período con días asignados.`,
     onclick: `navReset();abrirPerfilVacaciones(${p.id})` }));
 
+  // Permisos por horas y recuperaciones esperando respuesta (licencias-permisos.js).
+  if (typeof alertasPermisos === 'function') out.push(...alertasPermisos());
   return out;
 }
 
@@ -9633,6 +9647,7 @@ function renderVacCalendario(cont) {
   const desdeVista = inicioGrilla, hastaVista = vacSumarDias(inicioGrilla, celdas - 1);
   const enVista = vacSolicitudes.filter(s => (s.estado === 'aprobado' || s.estado === 'pendiente')
     && s.fecha_inicio <= hastaVista && s.fecha_fin >= desdeVista);
+  const ausenciasVista = vacAusencias.filter(a => a.fecha_inicio <= hastaVista && a.fecha_fin >= desdeVista);
 
   const hoy = vacHoy();
   let grilla = '';
@@ -9650,6 +9665,7 @@ function renderVacCalendario(cont) {
       <div class="vac-cal-num">${d.getDate()}</div>
       ${!fuera && esFeriado(iso) ? `<div class="vac-cal-feriado" title="${escapeHtml(feriados[iso])}">${escapeHtml(feriados[iso])}</div>` : ''}
       ${delDia.map(s => `<span class="vac-cal-chip${s.estado === 'pendiente' ? ' pend' : ''}" title="${escapeHtml(nombreDe(s.personal_id))} — ${rangoLegible(s.fecha_inicio, s.fecha_fin)}" onclick="navReset();abrirDetalleSolicitud(${s.id})">${escapeHtml(nombreDe(s.personal_id).split(' ')[0])}</span>`).join('')}
+      ${ausenciasVista.filter(a => a.fecha_inicio <= iso && a.fecha_fin >= iso).map(a => `<span class="vac-cal-chip aus" title="${escapeHtml(nombreDe(a.personal_id))} — ${escapeHtml(TIPOS_AUSENCIA[a.tipo] || 'Ausencia')} · ${rangoLegible(a.fecha_inicio, a.fecha_fin)}" onclick="abrirFormAusencia(${a.id})">${escapeHtml(nombreDe(a.personal_id).split(' ')[0])}</span>`).join('')}
     </div>`;
   }
 
@@ -9666,6 +9682,7 @@ function renderVacCalendario(cont) {
         <span style="display:inline-flex;align-items:center;gap:5px"><span class="vac-leyenda ok"></span>Aprobadas</span>
         <span style="display:inline-flex;align-items:center;gap:5px"><span class="vac-leyenda pend"></span>Pendientes</span>
         <span style="display:inline-flex;align-items:center;gap:5px"><span class="vac-leyenda fer"></span>Feriado</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span class="vac-leyenda aus"></span>Licencia / ausencia</span>
       </div>
     </div>
     ${delMes.length ? '' : '<div style="font-size:13px;color:var(--text-3);margin-bottom:12px">Nadie tiene vacaciones este mes.</div>'}
@@ -10181,7 +10198,8 @@ function renderSolapeForm(desde, hasta) {
   const e = vacFormEstado;
   const box = document.getElementById('vf-solape');
   const otros = solapamientos(e.personalId, desde, hasta, e.solicitudId);
-  if (!otros.length) { box.innerHTML = ''; return; }
+  const ausencias = avisoAusenciasHTML(e.personalId, desde, hasta);
+  if (!otros.length) { box.innerHTML = ausencias; return; }
   const propio = otros.filter(o => o.mismo);
   const ajenos = otros.filter(o => !o.mismo);
   box.innerHTML = `
@@ -10192,8 +10210,8 @@ function renderSolapeForm(desde, hasta) {
     ${ajenos.length ? `<div style="background:var(--amber-light);border:1px solid var(--amber);border-radius:var(--radius);padding:12px 14px;font-size:12.5px;color:var(--amber)">
       <strong>Atención</strong> — durante este período también estarán de vacaciones:
       ${ajenos.map(o => `<div style="margin-top:4px">${escapeHtml(nombreDe(o.personal_id))}: ${rangoLegible(o.fecha_inicio, o.fecha_fin)}${o.estado === 'pendiente' ? ' (pendiente)' : ''}</div>`).join('')}
-      <div style="margin-top:8px;opacity:.85">No impide guardar: decides tú si operativamente corresponde.</div>
-    </div>` : ''}`;
+      <div style="margin-top:8px;opacity:.85">Según el POS-AD-28, dos personas no salen a la vez. No impide guardar: decides tú.</div>
+    </div>` : ''}${ausencias}`;
 }
 
 async function guardarSolicitudVac(btn) {
@@ -10294,8 +10312,9 @@ function abrirDetalleSolicitud(id) {
         </div>
 
         ${otros.length ? `<div style="background:var(--amber-light);border:1px solid var(--amber);border-radius:var(--radius);padding:11px 14px;margin-bottom:16px;font-size:12.5px;color:var(--amber)">
-          También de vacaciones en estas fechas: ${otros.map(o => escapeHtml(nombreDe(o.personal_id))).join(', ')}.
+          También de vacaciones en estas fechas: ${otros.map(o => escapeHtml(nombreDe(o.personal_id))).join(', ')}. Según el POS-AD-28, dos personas no salen a la vez.
         </div>` : ''}
+        ${avisoAusenciasHTML(s.personal_id, s.fecha_inicio, s.fecha_fin)}
 
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border)">
           <div style="display:flex;gap:8px;flex-wrap:wrap">

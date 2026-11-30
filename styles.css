@@ -2340,3 +2340,10 @@ body.modo-portal > *:not(#portal-trabajador):not(#toast-container):not(.modal-ov
    botones; el texto blanco se lee con contraste 6:1. */
 .page .table-card table > thead th { background: #A93226; color: #fff; }
 .rec-vistas button.active { background: var(--accent); color: #fff; }
+/* Licencias y ausencias (POS-AD-28): violeta, distinto de vacaciones, pendientes y feriados. */
+.vac-cal-chip.aus { background: #EDE7F6; color: #5E35B1; }
+.vac-leyenda.aus { background: #EDE7F6; border: 1px solid #5E35B1; }
+.portal-chip.aus { background: #EDE7F6; color: #5E35B1; }
+/* Opciones del permiso por horas en el portal (recuperar / descontar). */
+.portal-opcion { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius); margin-top: 6px; cursor: pointer; }
+.portal-opcion input { width: auto; margin-top: 3px; }
