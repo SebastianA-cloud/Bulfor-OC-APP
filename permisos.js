@@ -92,7 +92,7 @@ function aplicarPermisosNav() {
   });
   if (perfilActual && !esAdminPerfil() && !(perfilActual.paginas || []).length) {
     const sub = document.querySelector('#page-inicio .page-sub');
-    if (sub) sub.textContent = 'Tu cuenta todavía no tiene menús asignados. Pídele a la jefatura que te los active.';
+    if (sub) sub.textContent = 'Tu cuenta todavía no tiene menús asignados. Pídele a Sebastián que te los active.';
   }
 }
 
