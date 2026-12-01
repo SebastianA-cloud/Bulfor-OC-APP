@@ -7670,7 +7670,7 @@ async function guardarPagoFacturaDetalle(id, btnEl) {
 // emisión y fecha de pago — es el dato más parecido que existe hoy.
 const GRAFICOS_PAGOS_DISPONIBLES = [
   { id: 'antiguedad', icono: '<i class="ti ti-hourglass" aria-hidden="true"></i>', titulo: 'Antigüedad de la deuda', sub: 'Cuánto está vencido y hace cuánto' },
-  { id: 'facturado-cobrado', icono: '<i class="ti ti-calendar" aria-hidden="true"></i>', titulo: 'Facturado vs. cobrado', sub: 'Mes a mes: lo que se factura y lo que entra' },
+  { id: 'facturado-cobrado', icono: '<i class="ti ti-calendar" aria-hidden="true"></i>', titulo: 'Facturado vs. cobrado', sub: 'Mes a mes: cuánto de lo facturado ya se pagó' },
   { id: 'top-monto-pagado', icono: '<i class="ti ti-coin" aria-hidden="true"></i>', titulo: 'Hospitales que más han pagado', sub: 'Ranking por monto pagado' },
   { id: 'top-monto-facturado', icono: '<i class="ti ti-receipt" aria-hidden="true"></i>', titulo: 'Hospitales que más facturan', sub: 'Ranking por monto facturado' },
   { id: 'mas-rapidos', icono: '<i class="ti ti-bolt" aria-hidden="true"></i>', titulo: 'Los que pagan más puntual', sub: 'Comparado con su plazo de pago' },
@@ -7873,25 +7873,32 @@ function abrirGraficoPago(id) {
       nota('Facturas pendientes hoy, según cuántos días han pasado desde su vencimiento. No depende del período elegido. Ojo: los pagos de los últimos meses se cargan con retraso (Excel de la TGR), así que parte de esto puede estar pagado y sin anotar.') +
       tramos.map(t => barraHtml(`${t.l} · ${t.n} factura${t.n === 1 ? '' : 's'}`, t.monto, max, clp(t.monto) === '—' ? '$ 0' : clp(t.monto), t.c)).join(''));
   } else if (id === 'facturado-cobrado') {
-    // Por mes: facturado (por emisión) y cobrado (por fecha de pago).
+    // Por mes de EMISIÓN: cuánto se facturó ese mes y cuánto de ESAS mismas
+    // facturas ya se pagó (sin importar cuándo entró la plata). Antes el
+    // "cobrado" se agrupaba por fecha de pago y mezclaba pagos de facturas de
+    // otros meses, así que había meses que parecían "pagados de más"
+    // (pedido de Seba, 01-12-2026).
     const monto = gpMontoIVA();
     const desde = gpDesde();
-    const fact = {}, cob = {};
+    const fact = {}, pag = {};
     facturasPago.forEach(f => {
-      if (estadoFusionadoPago(f) === 'N') return;
-      if (f.fecha_emision && (!desde || f.fecha_emision >= desde)) { const k = f.fecha_emision.slice(0, 7); fact[k] = (fact[k] || 0) + monto(f); }
-      if (f.fecha_pago && (!desde || f.fecha_pago >= desde)) { const k = f.fecha_pago.slice(0, 7); cob[k] = (cob[k] || 0) + monto(f); }
+      if (estadoFusionadoPago(f) === 'N' || !f.fecha_emision) return;
+      if (desde && f.fecha_emision < desde) return;
+      const k = f.fecha_emision.slice(0, 7);
+      fact[k] = (fact[k] || 0) + monto(f);
+      if (f.fecha_pago) pag[k] = (pag[k] || 0) + monto(f);
     });
-    const meses = [...new Set([...Object.keys(fact), ...Object.keys(cob)])].sort().reverse();
-    const max = Math.max(...meses.map(m => Math.max(fact[m] || 0, cob[m] || 0)), 1);
+    const meses = Object.keys(fact).sort().reverse();
+    const max = Math.max(...meses.map(m => fact[m] || 0), 1);
     const ancho = v => `${Math.round((v || 0) / max * 100)}%`;
+    const pct = m => fact[m] ? Math.round((pag[m] || 0) / fact[m] * 100) : 0;
     pintarGraficoPago('Facturado vs. cobrado',
-      nota(`Mes a mes (${periodo}): <span class="gp-ley gp-ley-fact"></span> facturado según la fecha de emisión y <span class="gp-ley gp-ley-cob"></span> cobrado según la fecha de pago. Los meses recientes se ven bajos en cobrado porque los pagos se anotan con retraso.`) +
-      (meses.map(m => { const [a, mm] = m.split('-'); return `<div class="gp-mes">
-        <div class="gp-mes-nom">${MESES_NOMBRE[parseInt(mm, 10) - 1]} ${a}</div>
+      nota(`Mes a mes (${periodo}), según el mes en que se emitió la factura: <span class="gp-ley gp-ley-fact"></span> lo facturado ese mes y <span class="gp-ley gp-ley-cob"></span> cuánto de esas mismas facturas ya está pagado. El porcentaje es lo pagado de las facturas de ese mes. Las facturas anuladas o rechazadas no cuentan.`) +
+      (meses.map(m => { const [a, mm] = m.split('-'); const falta = (fact[m] || 0) - (pag[m] || 0); return `<div class="gp-mes">
+        <div class="gp-mes-nom">${MESES_NOMBRE[parseInt(mm, 10) - 1]} ${a}<div class="gp-mes-pct">${pct(m)}% pagado</div></div>
         <div class="gp-mes-barras">
-          <div class="gp-barra"><div class="gp-barra-fact" style="width:${ancho(fact[m])}"></div><span>${fact[m] ? clp(fact[m]) : '$ 0'}</span></div>
-          <div class="gp-barra"><div class="gp-barra-cob" style="width:${ancho(cob[m])}"></div><span>${cob[m] ? clp(cob[m]) : '$ 0'}</span></div>
+          <div class="gp-barra"><div class="gp-barra-fact" style="width:${ancho(fact[m])}"></div><span>${clp(fact[m])} facturado</span></div>
+          <div class="gp-barra"><div class="gp-barra-cob" style="width:${ancho(pag[m])}"></div><span>${pag[m] ? clp(pag[m]) : '$ 0'} pagado${falta > 0 ? ` · falta ${clp(falta)}` : ''}</span></div>
         </div></div>`; }).join('') || sinDatos));
   } else {
     const stats = statsPagosPorHospital();
