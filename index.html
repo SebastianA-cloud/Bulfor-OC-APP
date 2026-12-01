@@ -1718,7 +1718,7 @@ async function fetchAll(table, query) {
       if (intento < 3) await new Promise(r => setTimeout(r, 1000 * intento));
     }
     if (!res.ok) {
-      toast(`No se pudo cargar "${table}" después de varios intentos. Recarga la página — si sigue pasando, avísale a Sebastián.`, 'err');
+      toast(`No se pudo cargar "${table}" después de varios intentos. Recarga la página — si sigue pasando, avísale a la jefatura.`, 'err');
       break;
     }
     if (!Array.isArray(rows) || rows.length === 0) break;
@@ -19239,7 +19239,7 @@ async function arrancarApp() {
   await cargarPerfil();
   if (perfilActual && perfilActual.activo === false) {
     borrarSesion();
-    mostrarPantallaLogin('Esta cuenta está desactivada. Habla con Sebastián.');
+    mostrarPantallaLogin('Esta cuenta está desactivada. Habla con la jefatura.');
     return;
   }
   saludoInicio();
