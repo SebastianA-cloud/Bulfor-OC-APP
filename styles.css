@@ -2347,3 +2347,11 @@ body.modo-portal > *:not(#portal-trabajador):not(#toast-container):not(.modal-ov
 /* Opciones del permiso por horas en el portal (recuperar / descontar). */
 .portal-opcion { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius); margin-top: 6px; cursor: pointer; }
 .portal-opcion input { width: auto; margin-top: 3px; }
+
+/* Gráficos de cobros › Facturado vs. cobrado: % pagado de las facturas del mes (01-12-2026) */
+.gp-mes-pct { font-size: 11px; font-weight: 600; color: var(--green); margin-top: 2px; }
+@media (max-width: 640px) {
+  .gp-mes { align-items: flex-start; }
+  .gp-mes-nom { width: 92px; }
+  .gp-barra span { white-space: normal; min-width: 0; }
+}
