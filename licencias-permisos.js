@@ -98,7 +98,7 @@ function renderVacLicencias(cont) {
   const tarjetaHoras = htmlTarjetaPermisos(activos);
 
   const pendPerm = vacPermisos.filter(x => x.estado === 'pendiente').length;
-  const pendRec = vacRecuperaciones.filter(x => x.estado === 'informada').length;
+  const pendRec = vacRecuperaciones.filter(x => estadoRecup(x) === 'informada').length;
   cont.innerHTML = `
     <div class="fpp-resumen" style="grid-template-columns:repeat(3,1fr)">
       <div class="stat${ausentesHoy.length ? ' destacado' : ''}"><div class="stat-label">Ausentes hoy</div><div class="stat-val">${ausentesHoy.length}</div><div class="stat-sub">${ausentesHoy.length ? escapeHtml(ausentesHoy.map(a => nombreDe(a.personal_id).split(' ')[0]).join(', ')) : 'nadie'}</div></div>
@@ -208,8 +208,30 @@ async function borrarAusencia(id, btn) {
 // ─── Permisos por horas y recuperaciones ───────────────────────────────────
 const MODALIDAD_PERMISO = { recuperar: 'A recuperar', descontar: 'Descuento de remuneración' };
 const ESTADO_PERMISO = { pendiente: ['Pendiente', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'err'], anulado: ['Anulado', 'neutral'] };
-const ESTADO_RECUP = { informada: ['Por confirmar', 'warn'], confirmada: ['Confirmada', 'ok'], rechazada: ['Rechazada', 'err'] };
+const ESTADO_RECUP = { programada: ['Programada', 'neutral'], informada: ['Por confirmar', 'warn'], confirmada: ['Confirmada', 'ok'], rechazada: ['Rechazada', 'err'] };
 const fmtHoras = n => String(redondear(Number(n) || 0)).replace('.', ',') + ' h';
+// Cierre de la jornada en la farmacia (hora de Chile): lunes a jueves 17:45, viernes 14:45.
+// Una recuperación informada para un día queda "Programada" hasta que termina la
+// jornada de ese día; desde ahí pasa a "Por confirmar" y aparece en las alertas.
+const CIERRE_JORNADA = { 5: '14:45' };           // viernes; el resto de los días, 17:45
+function ahoraChile() {
+  const f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  return { fecha: f.slice(0, 10), hora: f.slice(11, 16) };
+}
+function cierreDe(fechaISO) {
+  const dia = new Date(fechaISO + 'T12:00:00Z').getUTCDay();   // 0 domingo … 5 viernes
+  return CIERRE_JORNADA[dia] || '17:45';
+}
+// true cuando ya terminó la jornada del día en que dijo que recuperaría.
+function recuperacionVencida(r) {
+  const a = ahoraChile();
+  return r.fecha < a.fecha || (r.fecha === a.fecha && a.hora >= cierreDe(r.fecha));
+}
+function estadoRecup(r) {
+  if (r.estado !== 'informada') return r.estado;
+  return recuperacionVencida(r) ? 'informada' : 'programada';
+}
+
 // Medio día de permiso: 4 horas fijas para todos (decisión de Seba, 01-12-2026).
 const MEDIO_DIA_HORAS = 4;
 const jornadaDe = pid => Number((personal.find(x => x.id === pid) || {}).horas_dia) || 8.4;
@@ -219,10 +241,11 @@ function saldoPermisos(pid) {
   const perm = vacPermisos.filter(x => x.personal_id === pid && x.estado === 'aprobado');
   const aRecuperar = redondear(perm.filter(x => x.modalidad === 'recuperar').reduce((n, x) => n + Number(x.horas), 0));
   const recuperadas = redondear(vacRecuperaciones.filter(x => x.personal_id === pid && x.estado === 'confirmada').reduce((n, x) => n + Number(x.horas), 0));
-  const porConfirmar = redondear(vacRecuperaciones.filter(x => x.personal_id === pid && x.estado === 'informada').reduce((n, x) => n + Number(x.horas), 0));
+  const porConfirmar = redondear(vacRecuperaciones.filter(x => x.personal_id === pid && estadoRecup(x) === 'informada').reduce((n, x) => n + Number(x.horas), 0));
+  const programadas = redondear(vacRecuperaciones.filter(x => x.personal_id === pid && estadoRecup(x) === 'programada').reduce((n, x) => n + Number(x.horas), 0));
   const mes = vacHoy().slice(0, 7);
   const descontarMes = redondear(perm.filter(x => x.modalidad === 'descontar' && x.fecha.slice(0, 7) === mes).reduce((n, x) => n + Number(x.horas), 0));
-  return { aRecuperar, recuperadas, porRecuperar: redondear(aRecuperar - recuperadas), porConfirmar, descontarMes };
+  return { aRecuperar, recuperadas, porRecuperar: redondear(aRecuperar - recuperadas), porConfirmar, programadas, descontarMes };
 }
 
 // Para la lista de alertas del Resumen de Vacaciones.
@@ -231,8 +254,8 @@ function alertasPermisos() {
   vacPermisos.filter(x => x.estado === 'pendiente').forEach(x => out.push({ tipo: 'warn',
     texto: `<strong>${escapeHtml(nombreDe(x.personal_id))}</strong> pide permiso por ${fmtHoras(x.horas)} el ${fDate(x.fecha)} (${MODALIDAD_PERMISO[x.modalidad].toLowerCase()}).`,
     onclick: `abrirPermisosTrabajador(${x.personal_id})` }));
-  vacRecuperaciones.filter(x => x.estado === 'informada').forEach(x => out.push({ tipo: 'warn',
-    texto: `<strong>${escapeHtml(nombreDe(x.personal_id))}</strong> informa que recupera ${fmtHoras(x.horas)} el ${fDate(x.fecha)}: falta confirmar.`,
+  vacRecuperaciones.filter(x => estadoRecup(x) === 'informada').forEach(x => out.push({ tipo: 'warn',
+    texto: `<strong>${escapeHtml(nombreDe(x.personal_id))}</strong> dijo que recuperaría ${fmtHoras(x.horas)} el ${fDate(x.fecha)}: confirma si realmente se hizo.`,
     onclick: `abrirPermisosTrabajador(${x.personal_id})` }));
   return out;
 }
@@ -251,10 +274,11 @@ function htmlTarjetaPermisos(activos) {
       ${activos.map(p => {
         const s = saldoPermisos(p.id);
         const pend = vacPermisos.filter(x => x.personal_id === p.id && x.estado === 'pendiente').length
-                   + vacRecuperaciones.filter(x => x.personal_id === p.id && x.estado === 'informada').length;
+                   + vacRecuperaciones.filter(x => x.personal_id === p.id && estadoRecup(x) === 'informada').length;
         const partes = [];
         partes.push(s.porRecuperar > 0 ? `<strong style="color:var(--amber)">debe recuperar ${fmtHoras(s.porRecuperar)}</strong>` : 'sin horas por recuperar');
-        if (s.porConfirmar) partes.push(`${fmtHoras(s.porConfirmar)} informadas por confirmar`);
+        if (s.porConfirmar) partes.push(`${fmtHoras(s.porConfirmar)} por confirmar`);
+        if (s.programadas) partes.push(`${fmtHoras(s.programadas)} programadas`);
         if (s.descontarMes) partes.push(`${fmtHoras(s.descontarMes)} a descontar este mes`);
         return `<div class="vac-alerta" onclick="abrirPermisosTrabajador(${p.id})">
           <div style="flex:1;min-width:0">
@@ -360,10 +384,11 @@ function abrirPermisosTrabajador(pid) {
   const filaRec = x => `<tr style="cursor:default">
       <td style="white-space:nowrap">${fDate(x.fecha)}</td><td style="text-align:center">${fmtHoras(x.horas)}</td>
       <td style="font-size:12px">${escapeHtml(x.detalle || '—')}${x.origen === 'portal' ? '<div style="color:var(--text-3)">Informada desde el portal</div>' : ''}</td>
-      <td>${badge(ESTADO_RECUP[x.estado])}</td>
-      <td style="text-align:right;white-space:nowrap">${x.estado === 'informada' ? `
+      <td>${badge(ESTADO_RECUP[estadoRecup(x)])}${estadoRecup(x) === 'programada' ? `<div style="font-size:11px;color:var(--text-3);margin-top:2px">se confirma después de las ${cierreDe(x.fecha)}</div>` : ''}</td>
+      <td style="text-align:right;white-space:nowrap">${estadoRecup(x) === 'informada' ? `
         <button class="page-btn" style="color:var(--green)" onclick="cambiarRecuperacion(${x.id}, 'confirmada', ${pid}, this)">Confirmar</button>
         <button class="page-btn" style="color:var(--red)" onclick="cambiarRecuperacion(${x.id}, 'rechazada', ${pid}, this)">Rechazar</button>`
+        : estadoRecup(x) === 'programada' ? `<button class="page-btn" style="color:var(--red)" onclick="cambiarRecuperacion(${x.id}, 'rechazada', ${pid}, this)">Rechazar</button>`
         : `<button class="page-btn" style="color:var(--red)" onclick="borrarRecuperacion(${x.id}, ${pid}, this)" title="Borrar">✕</button>`}</td>
     </tr>`;
   const tabla = (filas, vacio) => `<div class="table-card" style="margin-bottom:14px"><table>
@@ -372,7 +397,7 @@ function abrirPermisosTrabajador(pid) {
   modalLP('lp-perm-trab-overlay', escapeHtml(nombreDe(pid)) + ' · permisos por horas', `
     <div class="fpp-resumen" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
       <div class="stat"><div class="stat-label">Debe recuperar</div><div class="stat-val" style="color:${s.porRecuperar > 0 ? 'var(--amber)' : 'var(--text)'}">${fmtHoras(s.porRecuperar)}</div><div class="stat-sub">${fmtHoras(s.aRecuperar)} pedidas − ${fmtHoras(s.recuperadas)} recuperadas</div></div>
-      <div class="stat"><div class="stat-label">Por confirmar</div><div class="stat-val">${fmtHoras(s.porConfirmar)}</div><div class="stat-sub">recuperaciones informadas</div></div>
+      <div class="stat"><div class="stat-label">Por confirmar</div><div class="stat-val">${fmtHoras(s.porConfirmar)}</div><div class="stat-sub">${s.programadas ? fmtHoras(s.programadas) + ' programadas para días que aún no terminan' : 'días ya terminados'}</div></div>
       <div class="stat"><div class="stat-label">A descontar este mes</div><div class="stat-val">${fmtHoras(s.descontarMes)}</div><div class="stat-sub">de la remuneración</div></div>
     </div>
     <div style="font-size:13px;font-weight:600;margin-bottom:6px">Permisos</div>
@@ -424,14 +449,12 @@ async function borrarRecuperacion(id, pid, btn) {
 // Art. 28 del Código del Trabajo: la jornada ordinaria no puede pasar de 10
 // horas por día. Las horas que compensan un permiso (art. 32, inciso final)
 // se suman a la jornada de ese día, así que se avisa si la superarían.
-const JORNADA_MAX_DIA = 10;
-function limiteRecuperacionDia(pid) { return redondear(Math.max(0, JORNADA_MAX_DIA - jornadaDe(pid))); }
+const JORNADA_MAX_DIA = 10;            // límite legal (art. 28), queda en el POS
+const RECUPERACION_MAX_DIA = 0.5;      // regla interna del recetario: media hora extra por día (POS 5.7)
 function avisoLimiteDiario(pid, horas) {
-  const lim = limiteRecuperacionDia(pid);
-  if (!horas || horas <= lim) return '';
+  if (!horas || horas <= RECUPERACION_MAX_DIA) return '';
   return `<div style="background:var(--amber-light);border:1px solid var(--amber);border-radius:var(--radius);padding:9px 12px;margin-top:8px;color:var(--amber)">
-    Con jornada de ${fmtHoras(jornadaDe(pid))}, recuperar ${fmtHoras(horas)} en un día deja la jornada sobre las ${JORNADA_MAX_DIA} horas que permite la ley (art. 28).
-    Lo recomendado es hasta ${fmtHoras(lim)} por día; si el horario de ese día es más corto, puede ser más.</div>`;
+    En el recetario se recupera como máximo <strong>media hora extra por día</strong> (POS-AD-28, 5.7). ${fmtHoras(horas)} en un día supera esa regla: conviene repartirlas en varios días.</div>`;
 }
 
 // Trabajadores con historial: no se eliminan (se conservan 5 años).
