@@ -157,7 +157,8 @@ function abrirFormAusencia(id) {
       ${campoRRHH('lp-a-desde', 'Desde', `<input type="date" id="lp-a-desde" value="${(a && a.fecha_inicio) || ''}">`)}
       ${campoRRHH('lp-a-hasta', 'Hasta (inclusive)', `<input type="date" id="lp-a-hasta" value="${(a && a.fecha_fin) || ''}">`)}
     </div>
-    ${campoRRHH('lp-a-obs', 'Observación (solo la ve administración)', `<input type="text" id="lp-a-obs" value="${escapeHtml((a && a.observacion) || '')}" placeholder="Ej. N° de licencia" style="padding-left:12px">`)}
+    ${campoRRHH('lp-a-obs', 'Observación (solo la ve administración)', `<input type="text" id="lp-a-obs" maxlength="200" value="${escapeHtml((a && a.observacion) || '')}" placeholder="Ej. N° de licencia" style="padding-left:12px">
+      <div style="font-size:11.5px;color:var(--text-2);margin-top:4px"><i class="ti ti-shield-lock" aria-hidden="true"></i> Anota solo el N° de licencia o un dato administrativo. <strong>Nunca el diagnóstico</strong>: es un dato de salud y no se necesita para esto.</div>`)}
     <div id="lp-a-choque"></div>
     ${botonesLP(`guardarAusencia(${a ? a.id : 'null'}, this)`, a ? `borrarAusencia(${a.id}, this)` : '')}`);
   // Aviso: vacaciones de otros que ya caen dentro de esta ausencia.
@@ -323,8 +324,10 @@ function abrirFormRecuperacion(pid) {
     <div id="lp-r-saldo" style="font-size:12.5px;color:var(--text-2);margin-bottom:12px"></div>
     ${botonesLP('guardarRecuperacion(this)')}`);
   const saldo = () => { const id = Number(document.getElementById('lp-r-persona').value);
-    document.getElementById('lp-r-saldo').textContent = id ? `Debe recuperar ${fmtHoras(saldoPermisos(id).porRecuperar)}.` : ''; };
-  document.getElementById('lp-r-persona').addEventListener('change', saldo); saldo();
+    const horas = Number(document.getElementById('lp-r-horas').value) || 0;
+    const box = document.getElementById('lp-r-saldo');
+    box.innerHTML = id ? `Debe recuperar ${fmtHoras(saldoPermisos(id).porRecuperar)}.` + avisoLimiteDiario(id, horas) : ''; };
+  ['lp-r-persona', 'lp-r-horas'].forEach(x => document.getElementById(x).addEventListener('input', saldo)); saldo();
 }
 async function guardarRecuperacion(btn) {
   const pid = Number(document.getElementById('lp-r-persona').value);
@@ -420,4 +423,99 @@ async function borrarRecuperacion(id, pid, btn) {
   if (!res.ok) { errorLP('No se pudo borrar.'); btn.disabled = false; return; }
   await cargarAusenciasYHoras(); repintarLicencias(); abrirPermisosTrabajador(pid);
   toast('Registro borrado');
+}
+
+// ─── Cumplimiento legal (pedido de Seba, 01-12-2026) ───────────────────────
+
+// Art. 28 del Código del Trabajo: la jornada ordinaria no puede pasar de 10
+// horas por día. Las horas que compensan un permiso (art. 32, inciso final)
+// se suman a la jornada de ese día, así que se avisa si la superarían.
+const JORNADA_MAX_DIA = 10;
+function limiteRecuperacionDia(pid) { return redondear(Math.max(0, JORNADA_MAX_DIA - jornadaDe(pid))); }
+function avisoLimiteDiario(pid, horas) {
+  const lim = limiteRecuperacionDia(pid);
+  if (!horas || horas <= lim) return '';
+  return `<div style="background:var(--amber-light);border:1px solid var(--amber);border-radius:var(--radius);padding:9px 12px;margin-top:8px;color:var(--amber)">
+    Con jornada de ${fmtHoras(jornadaDe(pid))}, recuperar ${fmtHoras(horas)} en un día deja la jornada sobre las ${JORNADA_MAX_DIA} horas que permite la ley (art. 28).
+    Lo recomendado es hasta ${fmtHoras(lim)} por día; si el horario de ese día es más corto, puede ser más.</div>`;
+}
+
+// Trabajadores con historial: no se eliminan (se conservan 5 años).
+function tieneHistorialRRHH(pid) {
+  return vacSolicitudes.some(s => s.personal_id === pid) || vacPeriodos.some(p => p.personal_id === pid)
+    || vacPermisos.some(x => x.personal_id === pid) || vacRecuperaciones.some(x => x.personal_id === pid)
+    || vacAusencias.some(x => x.personal_id === pid);
+}
+
+// Hojas extra del Excel de vacaciones.
+function hojasLicenciasPermisos(libro) {
+  const rut = id => (personal.find(p => p.id === id) || {}).rut || '';
+  const hoja = (nombre, filas) => XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas.length ? filas : [{ '': 'Sin registros' }]), nombre);
+  hoja('Licencias y ausencias', vacAusencias.map(a => ({ 'Trabajador': nombreDe(a.personal_id), 'RUT': rut(a.personal_id),
+    'Tipo': TIPOS_AUSENCIA[a.tipo] || a.tipo, 'Desde': a.fecha_inicio, 'Hasta': a.fecha_fin, 'Observación': a.observacion || '', 'Registrado por': a.creado_por || '' })));
+  hoja('Permisos por horas', vacPermisos.map(x => ({ 'Trabajador': nombreDe(x.personal_id), 'RUT': rut(x.personal_id), 'Día': x.fecha, 'Horas': Number(x.horas),
+    'Modalidad': MODALIDAD_PERMISO[x.modalidad], 'Estado': ESTADO_PERMISO[x.estado][0], 'Motivo': x.motivo || '', 'Pedido desde': x.origen === 'portal' ? 'Portal (por escrito del trabajador)' : 'Oficina',
+    'Respuesta': x.respuesta || '', 'Pedido por': x.creado_por || '', 'Revisado por': x.actualizado_por || '' })));
+  hoja('Horas recuperadas', vacRecuperaciones.map(x => ({ 'Trabajador': nombreDe(x.personal_id), 'RUT': rut(x.personal_id), 'Día': x.fecha, 'Horas': Number(x.horas),
+    'Estado': ESTADO_RECUP[x.estado][0], 'Detalle': x.detalle || '', 'Informado desde': x.origen === 'portal' ? 'Portal' : 'Oficina', 'Revisado por': x.actualizado_por || '' })));
+  hoja('Saldo de horas', personal.filter(p => p.estado === 'activo').map(p => { const s = saldoPermisos(p.id);
+    return { 'Trabajador': p.nombre, 'RUT': p.rut || '', 'Horas a recuperar (aprobadas)': s.aRecuperar, 'Horas recuperadas (confirmadas)': s.recuperadas,
+      'Debe recuperar': s.porRecuperar, 'Por confirmar': s.porConfirmar, 'A descontar este mes': s.descontarMes }; }));
+}
+
+// Comprobante de feriado: la Confirmación de vacaciones RE-AD-28/26 llena con
+// los datos de la app, para imprimir y firmar AL REGRESO (POS-AD-28, 6.4).
+function imprimirComprobanteVacaciones(solId) {
+  const s = vacSolicitudes.find(x => x.id === solId);
+  if (!s) return;
+  const p = personal.find(x => x.id === s.personal_id) || {};
+  const tramos = tramosDe(solId);
+  const saldo = saldoDeTrabajador(s.personal_id);
+  const periodos = tramos.map(t => saldo.periodos.find(x => x.id === t.periodo_id)).filter(Boolean);
+  const pendientes = redondear(periodos.reduce((n, x) => n + Math.max(0, x.disponibles), 0));
+  const total = periodos.length && pendientes === 0;
+  const f = iso => iso ? iso.split('-').reverse().join('-') : '';
+  const e = x => escapeHtml(String(x ?? ''));
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Confirmación de vacaciones · ${e(p.nombre)}</title>
+  <style>
+    @page { size: A4; margin: 18mm 16mm; }
+    body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; color: #000; margin: 0; }
+    table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+    td, th { border: 1px solid #555; padding: 6px 8px; vertical-align: middle; text-align: left; }
+    th, td.g { background: #eee; font-weight: bold; }
+    .enc td { border: 1px solid #555; } .enc .tit { text-align: center; font-size: 15pt; font-weight: bold; }
+    h2 { font-size: 12pt; margin: 14px 0 4px; }
+    .firmas { display: flex; gap: 40px; margin-top: 70px; } .firmas div { flex: 1; border-top: 1px solid #000; text-align: center; padding-top: 4px; font-size: 10pt; }
+    .nota { font-size: 9.5pt; color: #333; margin-top: 18px; }
+    @media print { .no-print { display: none; } }
+  </style></head><body>
+  <div class="no-print" style="background:#fff7e6;border:1px solid #e0a800;padding:8px 12px;margin-bottom:12px;font-size:10pt">
+    Imprime este comprobante y fírmenlo <strong>cuando el trabajador regrese</strong> de sus vacaciones. <button onclick="window.print()">Imprimir</button></div>
+  <table class="enc"><tr>
+    <td style="width:22%;font-weight:bold;color:#C0392B">FARMACIA BULFOR<br><span style="font-weight:normal;color:#000;font-size:9pt">Recetario magistral</span></td>
+    <td class="tit">Confirmación de vacaciones</td>
+    <td style="width:30%;font-size:9.5pt">Código: RE-AD-28/26<br>Referencia: POS-AD-28/26<br>Emisión: DICIEMBRE 2026</td></tr></table>
+  <div style="text-align:center;font-size:10pt"><strong>Sociedad Farmacéutica Bulfor Ltda.</strong> · RUT 76.186.755-5 · Coquimbo 35, Santiago · Tel. +56 2 2635 5809</div>
+  <p><strong>Se firma al regreso de las vacaciones</strong>, confirmando que el trabajador efectivamente hizo uso de ellas.</p>
+  <h2>1. Datos del trabajador</h2>
+  <table><tr><td class="g" style="width:28%">Nombre</td><td>${e(p.nombre)}</td></tr>
+    <tr><td class="g">RUT</td><td>${e(p.rut)}</td></tr><tr><td class="g">Cargo</td><td>${e(p.cargo)}</td></tr>
+    <tr><td class="g">Fecha de ingreso</td><td>${f(p.fecha_ingreso)}</td></tr>
+    <tr><td class="g">Período(s) de vacaciones</td><td>${tramos.map(t => `${e(t.periodo)} (${String(Number(t.dias)).replace('.', ',')} día${Number(t.dias) === 1 ? '' : 's'})`).join(' · ') || '—'}</td></tr></table>
+  <h2>2. Vacaciones tomadas</h2>
+  <table><tr><th>N°</th><th>Desde</th><th>Hasta</th><th>Días hábiles</th><th>Tipo</th></tr>
+    <tr><td>1</td><td>${f(s.fecha_inicio)}</td><td>${f(s.fecha_fin)}</td><td>${String(Number(s.dias_habiles)).replace('.', ',')}</td><td>${Number(s.dias_habiles) >= 10 ? 'Continuo' : 'Días sueltos / tramo menor'}</td></tr></table>
+  <table><tr><td class="g" style="width:45%">Uso del período</td><td>${total ? '☒ Total &nbsp;&nbsp; ☐ Parcial' : '☐ Total &nbsp;&nbsp; ☒ Parcial'}</td></tr>
+    <tr><td class="g">Total de días hábiles confirmados</td><td>${String(Number(s.dias_habiles)).replace('.', ',')}</td></tr>
+    <tr><td class="g">Días pendientes del período</td><td>${String(pendientes).replace('.', ',')}</td></tr>
+    <tr><td class="g">N° de solicitud en la app</td><td>${s.id}</td></tr></table>
+  <h2>3. Declaración</h2>
+  <p>El trabajador individualizado confirma que hizo uso efectivo de su feriado legal en las fechas indicadas, con goce de remuneración íntegra, y que los días pendientes del período son los señalados en este documento.</p>
+  <p style="margin-top:18px">Fecha de firma: ____ / ____ / ________</p>
+  <div class="firmas"><div>Firma empleador / Representante legal</div><div>Firma del trabajador</div></div>
+  <p class="nota">Si las fechas tomadas no coinciden con las de arriba (por ejemplo, volvió antes), corrige primero la solicitud en la app y vuelve a imprimir. Original a la carpeta del trabajador; copia al trabajador si la solicita.</p>
+  </body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { toast('El navegador bloqueó la ventana. Permite ventanas emergentes para imprimir.', 'err'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
