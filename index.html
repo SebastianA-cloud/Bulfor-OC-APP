@@ -9351,7 +9351,7 @@ function abrirFormPersonal(id) {
           ${campoRRHH('pf-email', 'Correo', `<input type="text" id="pf-email" value="${v('email')}" style="padding-left:12px">`)}
           ${campoRRHH('pf-telefono', 'Teléfono', `<input type="text" id="pf-telefono" value="${v('telefono')}" style="padding-left:12px">`)}
         </div>
-        ${campoRRHH('pf-horas-dia', 'Horas de una jornada diaria (para los permisos por horas)', `<input type="number" id="pf-horas-dia" min="1" max="12" step="0.1" value="${(p && p.horas_dia) || 8.4}" style="padding-left:12px;max-width:160px">`)}
+        ${campoRRHH('pf-horas-dia', 'Horas de una jornada diaria', `<input type="number" id="pf-horas-dia" min="1" max="12" step="0.1" value="${(p && p.horas_dia) || 8.4}" style="padding-left:12px;max-width:160px">`)}
         <div id="pf-error" style="display:none;font-size:12px;color:var(--red);margin-bottom:10px"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
           <div>${p ? `<button class="page-btn" style="padding:8px 14px;color:var(--red)" onclick="eliminarTrabajador(${p.id}, this)">Eliminar</button>` : ''}</div>

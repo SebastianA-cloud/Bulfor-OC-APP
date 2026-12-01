@@ -210,6 +210,8 @@ const MODALIDAD_PERMISO = { recuperar: 'A recuperar', descontar: 'Descuento de r
 const ESTADO_PERMISO = { pendiente: ['Pendiente', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'err'], anulado: ['Anulado', 'neutral'] };
 const ESTADO_RECUP = { informada: ['Por confirmar', 'warn'], confirmada: ['Confirmada', 'ok'], rechazada: ['Rechazada', 'err'] };
 const fmtHoras = n => String(redondear(Number(n) || 0)).replace('.', ',') + ' h';
+// Medio día de permiso: 4 horas fijas para todos (decisión de Seba, 01-12-2026).
+const MEDIO_DIA_HORAS = 4;
 const jornadaDe = pid => Number((personal.find(x => x.id === pid) || {}).horas_dia) || 8.4;
 
 // Saldo de un trabajador: horas aprobadas "a recuperar" menos recuperaciones confirmadas.
@@ -268,7 +270,6 @@ function htmlTarjetaPermisos(activos) {
 
 // Formulario de permiso (lo registrado por la oficina queda aprobado).
 function abrirFormPermiso(pid) {
-  const j = pid ? jornadaDe(pid) : 8.4;
   modalLP('lp-permiso-overlay', 'Registrar permiso por horas', `
     ${campoRRHH('lp-p-persona', 'Trabajador', `<select id="lp-p-persona" style="width:100%"><option value="">Elige…</option>${opcionesTrabajadores(pid || null)}</select>`)}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
@@ -277,21 +278,14 @@ function abrirFormPermiso(pid) {
     </div>
     <div style="display:flex;gap:8px;margin:-4px 0 14px;align-items:center;flex-wrap:wrap">
       <button class="page-btn" type="button" onclick="lpMedioDia()">Medio día</button>
-      <span id="lp-p-ayuda" style="font-size:12px;color:var(--text-2)">Jornada: ${fmtHoras(j)} · medio día = ${fmtHoras(j / 2)}</span>
+      <span id="lp-p-ayuda" style="font-size:12px;color:var(--text-2)">Medio día = ${fmtHoras(MEDIO_DIA_HORAS)}</span>
     </div>
     ${campoRRHH('lp-p-modalidad', 'Esas horas…', `<select id="lp-p-modalidad" style="width:100%">
       <option value="recuperar">Se recuperarán otro día</option><option value="descontar">Se descontarán de la remuneración</option></select>`)}
     ${campoRRHH('lp-p-motivo', 'Motivo (opcional)', `<input type="text" id="lp-p-motivo" placeholder="Ej. trámite, control médico" style="padding-left:12px">`)}
     ${botonesLP('guardarPermiso(this)')}`);
-  document.getElementById('lp-p-persona').addEventListener('change', () => {
-    const id = Number(document.getElementById('lp-p-persona').value), jj = id ? jornadaDe(id) : 8.4;
-    document.getElementById('lp-p-ayuda').textContent = `Jornada: ${fmtHoras(jj)} · medio día = ${fmtHoras(jj / 2)}`;
-  });
 }
-function lpMedioDia() {
-  const id = Number(document.getElementById('lp-p-persona').value);
-  document.getElementById('lp-p-horas').value = redondear((id ? jornadaDe(id) : 8.4) / 2);
-}
+function lpMedioDia() { document.getElementById('lp-p-horas').value = MEDIO_DIA_HORAS; }
 async function guardarPermiso(btn) {
   const pid = Number(document.getElementById('lp-p-persona').value);
   const fecha = document.getElementById('lp-p-fecha').value;
