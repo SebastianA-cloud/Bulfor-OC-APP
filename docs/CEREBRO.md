@@ -179,7 +179,7 @@ Las sincronizaciones solo corren lo que está en **`main`**.
 
 ## 9. Bitácora (lo último arriba)
 
-- 01-12-2026 · Claude · **Propuesto en rama `claude/busy-hawking-6o5mgy` (PR pendiente):** a pedido de Seba, el botón "Medio día" de los permisos por horas pone 4 horas fijas (antes la mitad de la jornada: 4,2 h). Constante `MEDIO_DIA_HORAS = 4` en `licencias-permisos.js` (oficina) y usada en `portalAbrirPermiso` (portal). `personal.horas_dia` queda solo para el aviso del límite legal de 10 h; la etiqueta de la ficha ahora dice "Horas de una jornada diaria". Sin cambios en la base. Probado con datos simulados.
+- 01-12-2026 · Claude · **Integrado en main mediante PR #47 (aprobado por Seba el 01-12-2026):** a pedido de Seba, el botón "Medio día" de los permisos por horas pone 4 horas fijas (antes la mitad de la jornada: 4,2 h). Constante `MEDIO_DIA_HORAS = 4` en `licencias-permisos.js` (oficina) y usada en `portalAbrirPermiso` (portal). `personal.horas_dia` queda solo para el aviso del límite legal de 10 h; la etiqueta de la ficha ahora dice "Horas de una jornada diaria". Sin cambios en la base. Probado con datos simulados.
 
 - 01-12-2026 · Claude · **Integrado en main mediante PR #46 (aprobado por Seba el 01-12-2026):** a pedido de Seba (Elizabeth tiene 1 día progresivo y Sandra 2, pero la ficha mostraba 2 y 4). Los datos estaban bien (1 y 2 por período); la tarjeta "Progresivos" de la ficha de vacaciones y la columna del Excel sumaban todos los períodos abiertos. Ahora muestran los progresivos por año (los del período más reciente): `saldoDeTrabajador` gana `progresivosAnio`. Sin cambios en la base. Probado con datos simulados.
 
