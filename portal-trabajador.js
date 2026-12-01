@@ -168,7 +168,7 @@ window.addEventListener('appinstalled', () => { if (portalDatos) portalRender();
 // con vacaciones aprobadas por delante, o nada programado.
 function portalEstadoHoy(vigente, pendientes, proxAprobada) {
   if (vigente) return `<div class="portal-estado ok"><i class="ti ti-beach" aria-hidden="true"></i><div><strong>Estás de vacaciones</strong> hasta el ${fDate(vigente.fecha_fin)}. Vuelves el ${fDate(portalDiaRegreso(vigente.fecha_fin))}. ¡Disfruta!</div></div>`;
-  if (pendientes.length) return `<div class="portal-estado warn"><i class="ti ti-hourglass" aria-hidden="true"></i><div><strong>Tienes ${pendientes.length === 1 ? 'una solicitud' : pendientes.length + ' solicitudes'} esperando respuesta</strong> (${pendientes.map(x => rangoLegible(x.fecha_inicio, x.fecha_fin)).join(', ')}). Te avisaremos cuando Sebastián la revise.</div></div>`;
+  if (pendientes.length) return `<div class="portal-estado warn"><i class="ti ti-hourglass" aria-hidden="true"></i><div><strong>Tienes ${pendientes.length === 1 ? 'una solicitud' : pendientes.length + ' solicitudes'} esperando respuesta</strong> (${pendientes.map(x => rangoLegible(x.fecha_inicio, x.fecha_fin)).join(', ')}). Te avisaremos cuando Jefatura la revise.</div></div>`;
   if (proxAprobada) return `<div class="portal-estado ok"><i class="ti ti-circle-check" aria-hidden="true"></i><div><strong>Tus próximas vacaciones están aprobadas:</strong> ${rangoLegible(proxAprobada.fecha_inicio, proxAprobada.fecha_fin)} (${proxAprobada.dias_habiles} días, en ${diasHasta(proxAprobada.fecha_inicio)} días más).</div></div>`;
   return `<div class="portal-estado"><i class="ti ti-calendar" aria-hidden="true"></i><div>No tienes vacaciones programadas. Cuando quieras, pídelas con el botón de abajo.</div></div>`;
 }
@@ -216,7 +216,7 @@ function portalRender() {
 
       <div class="portal-cuerpo">
         ${portalEstadoHoy(vigente, pendientes, proxAprobada)}
-        ${antesDelAnio ? `<div class="portal-estado warn"><i class="ti ti-info-circle" aria-hidden="true"></i><div>Tu derecho legal a vacaciones comienza el <strong>${fDate(aniversario)}</strong>, al cumplir un año. Antes de esa fecha, lo que pidas es un adelanto que debe estar conversado con Sebastián.</div></div>` : ''}
+        ${antesDelAnio ? `<div class="portal-estado warn"><i class="ti ti-info-circle" aria-hidden="true"></i><div>Tu derecho legal a vacaciones comienza el <strong>${fDate(aniversario)}</strong>, al cumplir un año. Antes de esa fecha, lo que pidas es un adelanto que debe estar conversado con Jefatura.</div></div>` : ''}
 
         <div class="portal-cta">
           <div class="portal-cta-titulo">¿Quieres tomarte unos días?</div>
@@ -244,7 +244,7 @@ function portalRender() {
              <div style="font-size:12px;color:var(--text-2);margin-top:8px">Te corresponden <strong>${p.totales}</strong> días${p.progresivos ? `, incluido${p.progresivos === 1 ? '' : 's'} ${p.progresivos} día${p.progresivos === 1 ? '' : 's'} progresivo${p.progresivos === 1 ? '' : 's'}` : ''}.</div>
              ${p.observacion ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:4px">${escapeHtml(p.observacion)}</div>` : ''}`,
             'portal-desp-interno')).join('') : '<div class="portal-vacio">Aún no tienes períodos asignados.</div>')
-          + '<div class="portal-nota">Los días se descuentan primero del período más antiguo. Usar días de un período antes de su fecha es un <strong>adelanto</strong> y debe estar conversado con Sebastián.</div>')}
+          + '<div class="portal-nota">Los días se descuentan primero del período más antiguo. Usar días de un período antes de su fecha es un <strong>adelanto</strong> y debe estar conversado con Jefatura.</div>')}
 
         ${portalDesplegable('equipo', '<i class="ti ti-users" aria-hidden="true"></i> Vacaciones del equipo', equipoVisible.length ? `${equipoVisible.length} en los próximos 6 meses` : 'nadie en los próximos meses', `
           <div style="display:flex;justify-content:center;margin-bottom:10px">
@@ -272,20 +272,20 @@ function portalRender() {
           <div class="portal-faq">
             <div><strong>¿Qué datos tuyos guarda la app?</strong>Tu nombre, RUT, cargo, fecha de ingreso, correo y teléfono; tus períodos y solicitudes de vacaciones; tus permisos por horas y horas recuperadas; y las fechas de licencias o ausencias (solo fechas y tipo, nunca el diagnóstico).</div>
             <div><strong>¿Para qué?</strong>Solo para administrar tus vacaciones, permisos y licencias como exige el Código del Trabajo, y para la liquidación de remuneraciones cuando corresponde. No se usan para nada más ni se venden o comparten con terceros ajenos a esa gestión.</div>
-            <div><strong>¿Quién los ve?</strong>Sebastián (Director Técnico) y quien administre el personal en la farmacia. Tus compañeros solo ven tu nombre y las fechas en que sales de vacaciones; si estás con licencia, solo ven "Ausente", sin el motivo. Nadie más ve tus días disponibles.</div>
+            <div><strong>¿Quién los ve?</strong>La jefatura (Director Técnico) y quien administre el personal en la farmacia. Tus compañeros solo ven tu nombre y las fechas en que sales de vacaciones; si estás con licencia, solo ven "Ausente", sin el motivo. Nadie más ve tus días disponibles.</div>
             <div><strong>¿Cuánto tiempo se guardan?</strong>Mientras trabajes en la farmacia y 5 años después, porque la ley obliga a conservar estos registros. Cada cambio queda anotado con fecha y quién lo hizo.</div>
-            <div><strong>¿Algo está mal o quieres una copia?</strong>Puedes pedirle a Sebastián que corrija un dato equivocado o que te entregue una copia de tu información.</div>
+            <div><strong>¿Algo está mal o quieres una copia?</strong>Puedes pedirle a Jefatura que corrija un dato equivocado o que te entregue una copia de tu información.</div>
           </div>`)}
 
         ${portalDesplegable('ayuda', '<i class="ti ti-help-circle" aria-hidden="true"></i> ¿Cómo funciona?', '', `
           <div class="portal-faq">
             <div><strong>¿Qué son los días hábiles?</strong>De lunes a viernes, sin contar feriados. Los fines de semana y feriados que caen dentro de tus vacaciones no se descuentan.</div>
-            <div><strong>¿Cuándo sé si me aprobaron?</strong>Tu solicitud queda <em>Pendiente</em> hasta que Sebastián la revise. Verás la respuesta en "Mis solicitudes" (y te llegará un correo).</div>
-            <div><strong>¿Me puedo arrepentir?</strong>Sí: mientras esté pendiente, ábrela en "Mis solicitudes" y toca <em>Anular solicitud</em>. Si ya está aprobada, habla con Sebastián.</div>
+            <div><strong>¿Cuándo sé si me aprobaron?</strong>Tu solicitud queda <em>Pendiente</em> hasta que Jefatura la revise. Verás la respuesta en "Mis solicitudes" (y te llegará un correo).</div>
+            <div><strong>¿Me puedo arrepentir?</strong>Sí: mientras esté pendiente, ábrela en "Mis solicitudes" y toca <em>Anular solicitud</em>. Si ya está aprobada, habla con Jefatura.</div>
             <div><strong>¿Puedo salir el mismo día que un compañero?</strong>No. Dos personas no salen de vacaciones a la vez, porque el resto del equipo queda con más trabajo. Tampoco se aprueban vacaciones mientras alguien está con licencia u otra ausencia. Por eso el portal no deja enviar esas fechas.</div>
-            <div><strong>¿Y los permisos por horas o medios días?</strong>Pídelos en "Mis permisos por horas". Al pedirlo eliges si esas horas las <em>recuperarás</em> otro día o se <em>descontarán de tu sueldo</em>; no se descuentan de tus vacaciones. Si las recuperas, avisa en esa misma sección qué día las recuperas y cuántas horas; Sebastián lo confirma y tu saldo baja.</div>
-            <div><strong>¿Qué es un adelanto?</strong>Usar días de tu próximo período antes de la fecha en que lo ganas. Se puede, pero solo si ya lo conversaste con Sebastián.</div>
-            <div><strong>¿Algo no cuadra?</strong>Si tus días no coinciden con lo que esperabas, habla con Sebastián para revisarlo.</div>
+            <div><strong>¿Y los permisos por horas o medios días?</strong>Pídelos en "Mis permisos por horas". Al pedirlo eliges si esas horas las <em>recuperarás</em> otro día o se <em>descontarán de tu sueldo</em>; no se descuentan de tus vacaciones. Si las recuperas, avisa en esa misma sección qué día las recuperas y cuántas horas; Jefatura lo confirma y tu saldo baja.</div>
+            <div><strong>¿Qué es un adelanto?</strong>Usar días de tu próximo período antes de la fecha en que lo ganas. Se puede, pero solo si ya lo conversaste con Jefatura.</div>
+            <div><strong>¿Algo no cuadra?</strong>Si tus días no coinciden con lo que esperabas, habla con Jefatura para revisarlo.</div>
           </div>`)}
       </div>
     </div>`;
@@ -422,7 +422,7 @@ function portalTarjetaSolicitud(sol) {
       ${pasos}
       ${(() => { const a = adelantoDeSolicitud(sol); return a.length && sol.estado !== 'cancelado' && sol.estado !== 'rechazado' ? `<div style="font-size:12px;color:var(--amber);margin-top:8px"><strong>Adelanto:</strong> ${textoAdelanto(a)}.</div>` : ''; })()}
       ${obs ? `<div style="font-size:12.5px;color:var(--text-2);margin-top:8px">Tu comentario: ${escapeHtml(obs)}</div>` : ''}
-      ${respuesta && (sol.estado === 'rechazado' || sol.estado === 'aprobado') ? `<div class="portal-respuesta"><strong>Respuesta de Sebastián:</strong> ${escapeHtml(respuesta)}</div>` : ''}
+      ${respuesta && (sol.estado === 'rechazado' || sol.estado === 'aprobado') ? `<div class="portal-respuesta"><strong>Respuesta de Jefatura:</strong> ${escapeHtml(respuesta)}</div>` : ''}
       ${sol.estado === 'pendiente' ? `<div style="margin-top:10px"><button class="page-btn" style="padding:6px 12px;font-size:12.5px" onclick="portalAnular(${sol.id}, this)">Anular solicitud</button></div>` : ''}
     </div>`;
 }
@@ -451,7 +451,7 @@ function portalAbrirSolicitud() {
         <div class="portal-paso-titulo"><span>2</span>Revisa el cálculo</div>
         <div id="ps-calculo" class="portal-calculo">Elige las fechas y aquí verás cuántos días hábiles se descuentan.</div>
         <div class="portal-paso-titulo"><span>3</span>Agrega un comentario (si quieres) y envía</div>
-        <label style="display:block;font-size:12.5px;color:var(--text-2)">Comentario para Sebastián (opcional)
+        <label style="display:block;font-size:12.5px;color:var(--text-2)">Comentario para Jefatura (opcional)
           <textarea id="ps-obs" rows="2" maxlength="500" placeholder="Ej.: viaje familiar, trámite…" style="width:100%;margin-top:4px;padding:8px 10px;resize:vertical"></textarea>
         </label>
         <div id="ps-error" class="portal-aviso err" style="display:none;margin-top:10px"></div>
@@ -504,7 +504,7 @@ function portalRecalcular() {
     const adel = sugerirDistribucion(t.id, dias).tramos
       .map(tr => ({ periodo: tr.periodo, dias: tr.dias, desde: periodoUsableDesde(tr.periodo_id) }))
       .filter(tr => tr.desde && tr.desde > desde);
-    if (adel.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Estás adelantando vacaciones:</strong> ${textoAdelanto(adel)}. Envíala solo si ya lo conversaste con Sebastián; la solicitud le llegará marcada como adelanto.</div>`;
+    if (adel.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Estás adelantando vacaciones:</strong> ${textoAdelanto(adel)}. Envíala solo si ya lo conversaste con Jefatura; la solicitud le llegará marcada como adelanto.</div>`;
   }
   if (cruce) { html += `<div class="portal-aviso err" style="margin-top:8px">Ya tienes vacaciones ${cruce.estado === 'pendiente' ? 'pedidas' : 'aprobadas'} que se cruzan con esas fechas (${rangoLegible(cruce.fecha_inicio, cruce.fecha_fin)}).</div>`; ok = false; }
   // Regla del POS-AD-28: dos personas no salen a la vez, y no se aprueban
@@ -711,7 +711,9 @@ async function portalQuitarAcceso(personalId, btn) {
 // vacaciones), e informa los días en que recupera. Sebastián aprueba o
 // confirma desde la oficina (licencias-permisos.js).
 const PORTAL_EST_PERMISO = { pendiente: ['Pendiente', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'err'], anulado: ['Anulado', 'neutral'] };
-const PORTAL_EST_RECUP = { informada: ['Por confirmar', 'warn'], confirmada: ['Confirmada', 'ok'], rechazada: ['Rechazada', 'err'] };
+const PORTAL_EST_RECUP = { programada: ['Programada', 'neutral'], informada: ['Por confirmar', 'warn'], confirmada: ['Confirmada', 'ok'], rechazada: ['Rechazada', 'err'] };
+// "Programada" mientras no termina la jornada de ese día (estadoRecup en licencias-permisos.js).
+const portalEstadoRecup = r => typeof estadoRecup === 'function' ? estadoRecup(r) : r.estado;
 const portalFh = n => String(redondear(Number(n) || 0)).replace('.', ',') + ' h';
 
 function portalSaldoPermisos() {
@@ -732,7 +734,7 @@ function portalSeccionHoras() {
     <div class="portal-tarjeta">
       <div style="font-size:13px">${s.porRecuperar > 0
         ? `Debes recuperar <strong>${portalFh(s.porRecuperar)}</strong>. Cuando recuperes, avisa qué día y cuántas horas con el botón de abajo.`
-        : 'No tienes horas pendientes por recuperar.'}${s.informadas ? ` Tienes ${portalFh(s.informadas)} informadas esperando confirmación.` : ''}</div>
+        : 'No tienes horas pendientes por recuperar.'}${s.informadas ? ` Tienes ${portalFh(s.informadas)} informadas (programadas o esperando confirmación).` : ''}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button class="page-btn" style="padding:7px 12px" onclick="portalAbrirPermiso()"><i class="ti ti-clock-plus" aria-hidden="true"></i> Pedir permiso</button>
         <button class="page-btn" style="padding:7px 12px" onclick="portalAbrirRecuperacion()"><i class="ti ti-clock-check" aria-hidden="true"></i> Informar horas recuperadas</button>
@@ -757,7 +759,7 @@ function portalSeccionHoras() {
           ${x.detalle ? `<div style="font-size:12px;color:var(--text-3)">${escapeHtml(x.detalle)}</div>` : ''}
           ${x.respuesta ? `<div style="font-size:12px;color:var(--text-2)">Respuesta: ${escapeHtml(x.respuesta)}</div>` : ''}
         </div>
-        <div style="text-align:right">${chip(PORTAL_EST_RECUP[x.estado])}
+        <div style="text-align:right">${chip(PORTAL_EST_RECUP[portalEstadoRecup(x)])}
           ${x.estado === 'informada' ? `<div><button class="page-btn" style="padding:3px 8px;font-size:12px;margin-top:4px" onclick="portalQuitarRecuperacion(${x.id}, this)">Quitar</button></div>` : ''}</div>
       </div>`).join('')}</div>` : ''}
     <div class="portal-nota">Los permisos por horas <strong>no</strong> se descuentan de tus vacaciones: o recuperas las horas otro día, o se descuentan de tu remuneración.</div>`);
@@ -784,7 +786,7 @@ function portalModalSimple(id, titulo, sub, cuerpo) {
 function portalAbrirPermiso() {
   // Medio día = 4 horas fijas (MEDIO_DIA_HORAS en licencias-permisos.js).
   const medio = typeof MEDIO_DIA_HORAS !== 'undefined' ? MEDIO_DIA_HORAS : 4;
-  portalModalSimple('portal-permiso-overlay', 'Pedir permiso por horas', 'Sebastián lo revisará y verás la respuesta aquí.', `
+  portalModalSimple('portal-permiso-overlay', 'Pedir permiso por horas', 'Jefatura lo revisará y verás la respuesta aquí.', `
     <div class="portal-fechas">
       <label>Día del permiso<input type="date" id="pp-fecha" value="${vacHoy()}"></label>
       <label>Horas<input type="number" id="pp-horas" min="0.5" max="12" step="0.5" placeholder="Ej. 2"></label>
@@ -824,18 +826,17 @@ function portalAbrirRecuperacion() {
     </div>
     <label style="display:block;font-size:12.5px;color:var(--text-2);margin-top:10px">Detalle (opcional)
       <input type="text" id="pr-detalle" maxlength="300" placeholder="Ej.: me quedo hasta las 20:00" style="width:100%;margin-top:4px;padding:8px 10px"></label>
-    <div style="font-size:12px;color:var(--text-2);margin-top:8px">Puedes avisar el mismo día o antes, si ya sabes cuándo recuperarás. Sebastián lo confirma y entonces baja tu saldo.</div>
+    <div style="font-size:12px;color:var(--text-2);margin-top:8px">Puedes avisarlo antes, si ya sabes qué día recuperarás. Queda <b>Programada</b>; al terminar la jornada de ese día, Jefatura confirma que se hizo y baja tu saldo. Máximo media hora extra por día.</div>
     <div id="pr-limite"></div>
     <div id="pr-error" class="portal-aviso err" style="display:none;margin-top:10px"></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
       <button class="page-btn" style="padding:8px 14px" onclick="cerrarTodosLosModales()">Cancelar</button>
       <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="portalEnviarRecuperacion(this)">Enviar</button>
     </div>`);
-  // Art. 28: la jornada de un día no puede pasar de 10 horas (jornada + horas recuperadas).
-  const j = Number(portalDatos.trabajador.horas_dia) || 8.4, lim = redondear(Math.max(0, 10 - j));
+  // Regla interna del recetario (POS-AD-28, 5.7): máximo media hora extra por día.
   document.getElementById('pr-horas').addEventListener('input', e => {
     const h = Number(e.target.value) || 0;
-    document.getElementById('pr-limite').innerHTML = h > lim ? `<div class="portal-aviso warn" style="margin-top:8px">Ojo: con tu jornada de ${portalFh(j)}, recuperar ${portalFh(h)} en un día te deja sobre las 10 horas diarias que permite la ley. Lo recomendado es hasta ${portalFh(lim)} por día; mejor repártelas en varios días.</div>` : '';
+    document.getElementById('pr-limite').innerHTML = h > 0.5 ? `<div class="portal-aviso warn" style="margin-top:8px">Ojo: en el recetario se recupera como máximo <strong>media hora extra por día</strong>. Reparte tus horas en varios días.</div>` : '';
   });
 }
 async function portalEnviarRecuperacion(btn) {
@@ -846,7 +847,7 @@ async function portalEnviarRecuperacion(btn) {
       p_horas: Number(document.getElementById('pr-horas').value) || null,
       p_detalle: document.getElementById('pr-detalle').value.trim() || null });
     await portalRecargar(); cerrarTodosLosModales(); portalRender();
-    toast('Listo: Sebastián confirmará las horas recuperadas.');
+    toast('Listo: Jefatura confirmará las horas recuperadas.');
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; btn.disabled = false; }
 }
 
