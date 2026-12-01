@@ -268,6 +268,15 @@ function portalRender() {
 
         ${portalSeccionHoras()}
 
+        ${portalDesplegable('datos', '<i class="ti ti-shield-lock" aria-hidden="true"></i> Tus datos', '', `
+          <div class="portal-faq">
+            <div><strong>¿Qué datos tuyos guarda la app?</strong>Tu nombre, RUT, cargo, fecha de ingreso, correo y teléfono; tus períodos y solicitudes de vacaciones; tus permisos por horas y horas recuperadas; y las fechas de licencias o ausencias (solo fechas y tipo, nunca el diagnóstico).</div>
+            <div><strong>¿Para qué?</strong>Solo para administrar tus vacaciones, permisos y licencias como exige el Código del Trabajo, y para la liquidación de remuneraciones cuando corresponde. No se usan para nada más ni se venden o comparten con terceros ajenos a esa gestión.</div>
+            <div><strong>¿Quién los ve?</strong>Sebastián (Director Técnico) y quien administre el personal en la farmacia. Tus compañeros solo ven tu nombre y las fechas en que sales de vacaciones; si estás con licencia, solo ven "Ausente", sin el motivo. Nadie más ve tus días disponibles.</div>
+            <div><strong>¿Cuánto tiempo se guardan?</strong>Mientras trabajes en la farmacia y 5 años después, porque la ley obliga a conservar estos registros. Cada cambio queda anotado con fecha y quién lo hizo.</div>
+            <div><strong>¿Algo está mal o quieres una copia?</strong>Puedes pedirle a Sebastián que corrija un dato equivocado o que te entregue una copia de tu información.</div>
+          </div>`)}
+
         ${portalDesplegable('ayuda', '<i class="ti ti-help-circle" aria-hidden="true"></i> ¿Cómo funciona?', '', `
           <div class="portal-faq">
             <div><strong>¿Qué son los días hábiles?</strong>De lunes a viernes, sin contar feriados. Los fines de semana y feriados que caen dentro de tus vacaciones no se descuentan.</div>
@@ -815,11 +824,18 @@ function portalAbrirRecuperacion() {
     <label style="display:block;font-size:12.5px;color:var(--text-2);margin-top:10px">Detalle (opcional)
       <input type="text" id="pr-detalle" maxlength="300" placeholder="Ej.: me quedo hasta las 20:00" style="width:100%;margin-top:4px;padding:8px 10px"></label>
     <div style="font-size:12px;color:var(--text-2);margin-top:8px">Puedes avisar el mismo día o antes, si ya sabes cuándo recuperarás. Sebastián lo confirma y entonces baja tu saldo.</div>
+    <div id="pr-limite"></div>
     <div id="pr-error" class="portal-aviso err" style="display:none;margin-top:10px"></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
       <button class="page-btn" style="padding:8px 14px" onclick="cerrarTodosLosModales()">Cancelar</button>
       <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="portalEnviarRecuperacion(this)">Enviar</button>
     </div>`);
+  // Art. 28: la jornada de un día no puede pasar de 10 horas (jornada + horas recuperadas).
+  const j = Number(portalDatos.trabajador.horas_dia) || 8.4, lim = redondear(Math.max(0, 10 - j));
+  document.getElementById('pr-horas').addEventListener('input', e => {
+    const h = Number(e.target.value) || 0;
+    document.getElementById('pr-limite').innerHTML = h > lim ? `<div class="portal-aviso warn" style="margin-top:8px">Ojo: con tu jornada de ${portalFh(j)}, recuperar ${portalFh(h)} en un día te deja sobre las 10 horas diarias que permite la ley. Lo recomendado es hasta ${portalFh(lim)} por día; mejor repártelas en varios días.</div>` : '';
+  });
 }
 async function portalEnviarRecuperacion(btn) {
   const err = document.getElementById('pr-error'); err.style.display = 'none';

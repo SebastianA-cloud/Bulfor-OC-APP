@@ -9405,6 +9405,16 @@ async function guardarTrabajador(id, btn) {
 
 async function eliminarTrabajador(id, btn) {
   const p = personal.find(x => x.id === id);
+  // La ley obliga a conservar vacaciones, permisos y licencias durante la
+  // relación laboral y 5 años después: con historial no se elimina, se marca
+  // Inactivo (la base también lo impide: trigger personal_proteger_historial).
+  if (typeof tieneHistorialRRHH === 'function' && tieneHistorialRRHH(id)) {
+    const inactivar = await confirmModal(`${escapeHtml(p.nombre)} tiene historial de vacaciones, permisos o licencias, que la ley obliga a conservar (durante la relación laboral y 5 años después).\n\nNo se puede eliminar. ¿Lo dejo como Inactivo? Después presiona Guardar.`,
+      { textoOk: 'Dejar como Inactivo', textoCancelar: 'Cancelar', peligro: false });
+    const sel = document.getElementById('pf-estado');
+    if (inactivar && sel) { sel.value = 'inactivo'; sel.focus(); }
+    return;
+  }
   const sols = solicitudesDe(id).length;
   let msg = `¿Eliminar a ${p.nombre}?`;
   msg += sols
@@ -10331,6 +10341,7 @@ function abrirDetalleSolicitud(id) {
               <button class="page-btn" style="padding:8px 14px" onclick="cambiarEstadoSolicitud(${id},'aprobado',this)">Reactivar como aprobada</button>` : ''}
           </div>
           <div style="display:flex;gap:8px">
+            ${s.estado === 'aprobado' ? `<button class="page-btn" style="padding:8px 14px" onclick="imprimirComprobanteVacaciones(${id})" title="Confirmación de vacaciones RE-AD-28, para firmar al regreso"><i class="ti ti-printer" aria-hidden="true"></i> Comprobante</button>` : ''}
             <button class="page-btn" style="padding:8px 14px" onclick="navPush(()=>abrirDetalleSolicitud(${id}));abrirPerfilVacaciones(${s.personal_id})">Ver trabajador</button>
             <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="abrirFormVacaciones(null, ${id})">Editar</button>
           </div>
@@ -10424,12 +10435,13 @@ async function abrirBitacoraTrabajador(personalId) {
     cuerpo.innerHTML = '<div style="font-size:13px;color:var(--text-3)">Todavía no hay cambios registrados.</div>';
     return;
   }
-  const ACCION = { crear: 'Creación', editar: 'Edición', estado: 'Cambio de estado', ajuste: 'Ajuste de días', excepcion: 'Excepción autorizada', importar: 'Importación' };
+  const ACCION = { crear: 'Creación', editar: 'Edición', estado: 'Cambio de estado', ajuste: 'Ajuste de días', excepcion: 'Excepción autorizada', importar: 'Importación', borrar: 'Borrado' };
+  const ENTIDAD = { ausencia: 'Licencia/ausencia', permiso: 'Permiso por horas', recuperacion: 'Horas recuperadas', personal: 'Ficha' };
   cuerpo.innerHTML = filas.map(f => {
     const cuando = new Date(f.created_at);
     return `<div style="border-left:2px solid var(--border);padding:0 0 14px 14px;position:relative">
       <div style="font-size:11px;color:var(--text-3)">${cuando.toLocaleDateString('es-CL')} ${cuando.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})} · ${escapeHtml(f.usuario || '—')}</div>
-      <div style="font-size:13px;font-weight:500;margin-top:2px">${ACCION[f.accion] || escapeHtml(f.accion)}${f.campo ? ` · ${escapeHtml(f.campo)}` : ''}</div>
+      <div style="font-size:13px;font-weight:500;margin-top:2px">${ENTIDAD[f.entidad] ? ENTIDAD[f.entidad] + ' · ' : ''}${ACCION[f.accion] || escapeHtml(f.accion)}${f.campo ? ` · ${escapeHtml(f.campo)}` : ''}</div>
       ${f.valor_anterior !== null || f.valor_nuevo !== null
         ? `<div style="font-size:12px;color:var(--text-2);margin-top:2px"><span style="text-decoration:line-through;opacity:.7">${escapeHtml(f.valor_anterior ?? '—')}</span> → <strong>${escapeHtml(f.valor_nuevo ?? '—')}</strong></div>` : ''}
       ${f.detalle ? `<div style="font-size:12px;color:var(--text-2);margin-top:2px">${escapeHtml(f.detalle)}</div>` : ''}
@@ -10490,6 +10502,9 @@ function exportarVacaciones() {
         'Período utilizado': textoDistribucion(s.id), 'Estado': ESTADOS_VAC[s.estado].label,
       }))), 'Programadas');
 
+  // Licencias, permisos por horas y recuperaciones (licencias-permisos.js),
+  // para tener todo el registro a mano ante una fiscalización.
+  if (typeof hojasLicenciasPermisos === 'function') hojasLicenciasPermisos(libro);
   XLSX.writeFile(libro, `vacaciones_${hoy}.xlsx`);
   toast('Exportado');
 }
