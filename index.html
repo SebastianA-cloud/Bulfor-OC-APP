@@ -9080,6 +9080,9 @@ function saldoDeTrabajador(personalId, excluirSolicitud) {
     pendientes:  suma('pendientes'),
     disponibles: suma('disponibles'),
     progresivos: suma('progresivos'),
+    // Días progresivos que le corresponden por año: los del período más reciente.
+    // (La suma de todos los períodos confunde: con dos períodos abiertos se ve el doble.)
+    progresivosAnio: detalle.length ? detalle[detalle.length - 1].progresivos : 0,
   };
 }
 
@@ -9856,7 +9859,7 @@ function abrirPerfilVacaciones(id) {
             : (saldoHoyYProximos(id).proximos.length ? htmlProximosPeriodos(saldoHoyYProximos(id)) : 'días')}</div></div>
           <div class="stat"><div class="stat-label">Utilizados</div><div class="stat-val">${s.utilizados}</div><div class="stat-sub">días aprobados</div></div>
           <div class="stat"><div class="stat-label">Programados</div><div class="stat-val">${programados}</div><div class="stat-sub">aún no los toma</div></div>
-          <div class="stat"><div class="stat-label">Progresivos</div><div class="stat-val">${s.progresivos}</div><div class="stat-sub">sobre los días base</div></div>
+          <div class="stat"><div class="stat-label">Progresivos</div><div class="stat-val">${s.progresivosAnio}</div><div class="stat-sub">${s.progresivosAnio === 1 ? 'día' : 'días'} por año, sobre los 15 base</div></div>
         </div>
 
         <div style="font-size:13px;color:var(--text-2);margin-bottom:18px;padding:11px 14px;background:var(--bg);border-radius:var(--radius);border:1px solid var(--border)">
@@ -10473,7 +10476,7 @@ function exportarVacaciones() {
       'Fecha de ingreso': p.fecha_ingreso || '', 'Antigüedad': antiguedadTexto(p.fecha_ingreso),
       'Días asignados': s.totales, 'Días utilizados': s.utilizados,
       'Días pendientes de aprobación': s.pendientes, 'Días disponibles': s.disponibles,
-      'Días progresivos': s.progresivos,
+      'Días progresivos por año': s.progresivosAnio,
       'Próximas vacaciones': prox ? `${prox.fecha_inicio} a ${prox.fecha_fin}` : 'Sin programar',
       'Estado': estadoTrabajador(p.id).label,
     };
