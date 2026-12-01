@@ -782,13 +782,14 @@ function portalModalSimple(id, titulo, sub, cuerpo) {
 }
 
 function portalAbrirPermiso() {
-  const j = Number(portalDatos.trabajador.horas_dia) || 8.4;
+  // Medio día = 4 horas fijas (MEDIO_DIA_HORAS en licencias-permisos.js).
+  const medio = typeof MEDIO_DIA_HORAS !== 'undefined' ? MEDIO_DIA_HORAS : 4;
   portalModalSimple('portal-permiso-overlay', 'Pedir permiso por horas', 'Sebastián lo revisará y verás la respuesta aquí.', `
     <div class="portal-fechas">
       <label>Día del permiso<input type="date" id="pp-fecha" value="${vacHoy()}"></label>
       <label>Horas<input type="number" id="pp-horas" min="0.5" max="12" step="0.5" placeholder="Ej. 2"></label>
     </div>
-    <div style="margin:6px 0 12px"><button class="page-btn" type="button" style="padding:5px 10px;font-size:12.5px" onclick="document.getElementById('pp-horas').value='${redondear(j / 2)}'">Medio día (${portalFh(j / 2)})</button></div>
+    <div style="margin:6px 0 12px"><button class="page-btn" type="button" style="padding:5px 10px;font-size:12.5px" onclick="document.getElementById('pp-horas').value='${medio}'">Medio día (${portalFh(medio)})</button></div>
     <div class="portal-paso-titulo" style="margin-top:4px">¿Qué pasa con esas horas?</div>
     <label class="portal-opcion"><input type="radio" name="pp-modo" value="recuperar" checked> <span><strong>Las recuperaré otro día.</strong> Después avisas aquí qué día recuperas y cuántas horas.</span></label>
     <label class="portal-opcion"><input type="radio" name="pp-modo" value="descontar"> <span><strong>Que se descuenten de mi sueldo.</strong></span></label>
