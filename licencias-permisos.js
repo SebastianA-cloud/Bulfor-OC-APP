@@ -36,6 +36,8 @@ async function cargarAusenciasYHoras() {
     ]);
     vacAusencias = aus; vacPermisos = per; vacRecuperaciones = rec;
   } catch (e) { vacAusencias = []; vacPermisos = []; vacRecuperaciones = []; }
+  // Confirmaciones firmadas (confirmaciones-vacaciones.js).
+  if (typeof cargarConfirmacionesVac === 'function') await cargarConfirmacionesVac();
 }
 // Igual que fetchAll pero sin mostrar error si la tabla aún no existe.
 async function fetchAllSilencioso(tabla, query) {
