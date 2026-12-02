@@ -493,6 +493,9 @@ function imprimirComprobanteVacaciones(solId) {
   const total = periodos.length && pendientes === 0;
   const f = iso => iso ? iso.split('-').reverse().join('-') : '';
   const e = x => escapeHtml(String(x ?? ''));
+  // Mismo logo del encabezado de los POE. La ventana nueva no tiene dirección propia,
+  // así que la imagen se pide con la dirección completa de la app.
+  const logo = new URL('logo-poe.png', location.href).href;
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Confirmación de vacaciones · ${e(p.nombre)}</title>
   <style>
     @page { size: A4; margin: 18mm 16mm; }
@@ -509,7 +512,7 @@ function imprimirComprobanteVacaciones(solId) {
   <div class="no-print" style="background:#fff7e6;border:1px solid #e0a800;padding:8px 12px;margin-bottom:12px;font-size:10pt">
     Imprime este comprobante y fírmenlo <strong>cuando el trabajador regrese</strong> de sus vacaciones. <button onclick="window.print()">Imprimir</button></div>
   <table class="enc"><tr>
-    <td style="width:22%;font-weight:bold;color:#C0392B">FARMACIA BULFOR<br><span style="font-weight:normal;color:#000;font-size:9pt">Recetario magistral</span></td>
+    <td style="width:24%;text-align:center"><img src="${logo}" alt="Farmacia Bulfor · Recetario magistral" style="width:100%;max-width:170px;height:auto;display:block;margin:0 auto"></td>
     <td class="tit">Confirmación de vacaciones</td>
     <td style="width:30%;font-size:9.5pt">Código: RE-AD-28/26<br>Referencia: POS-AD-28/26<br>Emisión: DICIEMBRE 2026</td></tr></table>
   <div style="text-align:center;font-size:10pt"><strong>Sociedad Farmacéutica Bulfor Ltda.</strong> · RUT 76.186.755-5 · Coquimbo 35, Santiago · Tel. +56 2 2635 5809</div>
