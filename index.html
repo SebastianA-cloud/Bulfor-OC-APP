@@ -7063,6 +7063,10 @@ function pagosListaDelPeriodo() {
 //
 // "Total pagado" y "% pagado" siguen mirando solo lo cobrable: una factura
 // anulada no se va a pagar nunca, así que no entra en esos dos números.
+// El % se calcula sobre lo cobrable del período (sus facturas no anuladas),
+// NO sobre el total facturado SII: ese total resta todas las notas de crédito
+// del mes, aunque anulen facturas de otro mes, y el % llegaba a pasar del 100%
+// (febrero y julio 2026 salían con 105%; pedido de Seba, 01-12-2026).
 function calcularResumenPagos(lista) {
   const validas = lista.filter(f => estadoFusionadoPago(f) !== 'N');
   // Mismo cálculo que el Buscador de documentos, sobre la misma fuente.
@@ -7070,7 +7074,8 @@ function calcularResumenPagos(lista) {
   const pagadas = validas.filter(f => f.fecha_pago);
   const totalPagado = pagadas.reduce((s,f) => s + montoConIVAPago(f), 0);
   const pendientesCount = validas.filter(esPendienteReal).length;
-  const pct = totalFacturado ? (totalPagado / totalFacturado * 100) : 0;
+  const totalCobrable = validas.reduce((s,f) => s + montoConIVAPago(f), 0);
+  const pct = totalCobrable ? (totalPagado / totalCobrable * 100) : 0;
   // Facturas del listado que no tienen documento en GDExpress: se cobran igual,
   // pero no entran al total facturado. Se avisa para que el número se entienda.
   const sinRespaldo = lista.filter(f => !documentosGdexpress.some(
@@ -7100,7 +7105,7 @@ function renderPagosVista(soloTabla) {
   ).join('');
 
   const r = calcularResumenPagos(delPeriodo);
-  document.getElementById('pagos-linea').textContent = `${nombrePeriodoAlcance('pagos', pagosPeriodo)} · facturado ${clp(r.totalFacturado)} · pagado ${clp(r.totalPagado)} (${r.pct.toFixed(0)}%) · ${r.pendientesCount} pendiente${r.pendientesCount === 1 ? '' : 's'}`;
+  document.getElementById('pagos-linea').textContent = `${nombrePeriodoAlcance('pagos', pagosPeriodo)} · facturado ${clp(r.totalFacturado)} · pagado ${clp(r.totalPagado)} (${Math.floor(r.pct)}% de lo cobrable) · ${r.pendientesCount} pendiente${r.pendientesCount === 1 ? '' : 's'}`;
 
   let lista = pagosEstadoFiltro === 'all' ? delPeriodo : delPeriodo.filter(f => categoriaPago(f) === pagosEstadoFiltro);
   lista = aplicarFiltroPagos(lista).sort(compararPorFolio);
