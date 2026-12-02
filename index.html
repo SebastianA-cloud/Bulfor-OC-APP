@@ -1244,6 +1244,7 @@
 <script src="cartola.js"></script>
 <script src="portal-trabajador.js"></script>
 <script src="licencias-permisos.js"></script>
+<script src="confirmaciones-vacaciones.js"></script>
 <script src="ver-contrasena.js"></script>
 <script>
 // ─── CONFIG ────────────────────────────────────────────────────────────────
@@ -9465,7 +9466,7 @@ function renderVacaciones() {
   const tabs = document.getElementById('vac-tabs');
   if (!tabs) return;
   tabs.innerHTML = [
-    ['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario'], ['licencias', 'Licencias y permisos'], ['historial', 'Historial'],
+    ['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario'], ['licencias', 'Licencias y permisos'], ['confirmaciones', 'Confirmaciones'], ['historial', 'Historial'],
   ].map(([id, label]) => `<button class="fpp-status-tab${vacTab === id ? ' active' : ''}" onclick="cambiarTabVac('${id}')">${label}</button>`).join('');
 
   const cont = document.getElementById('vac-contenido');
@@ -9479,6 +9480,7 @@ function renderVacaciones() {
   if (vacTab === 'calendario') return renderVacCalendario(cont);
   if (vacTab === 'historial')  return renderVacHistorial(cont);
   if (vacTab === 'licencias')  return renderVacLicencias(cont);
+  if (vacTab === 'confirmaciones') return renderVacConfirmaciones(cont);
 }
 
 // ─── Pestaña Resumen ───────────────────────────────────────────────────────
@@ -9588,6 +9590,8 @@ function alertasVacaciones() {
 
   // Permisos por horas y recuperaciones esperando respuesta (licencias-permisos.js).
   if (typeof alertasPermisos === 'function') out.push(...alertasPermisos());
+  // Vacaciones terminadas sin su confirmación firmada (confirmaciones-vacaciones.js).
+  if (typeof alertasConfirmaciones === 'function') out.push(...alertasConfirmaciones());
   return out;
 }
 
@@ -10357,6 +10361,7 @@ function abrirDetalleSolicitud(id) {
           </div>
           <div style="display:flex;gap:8px">
             ${s.estado === 'aprobado' ? `<button class="page-btn" style="padding:8px 14px" onclick="imprimirComprobanteVacaciones(${id})" title="Confirmación de vacaciones RE-AD-28, para firmar al regreso"><i class="ti ti-printer" aria-hidden="true"></i> Comprobante</button>` : ''}
+            ${typeof botonConfirmacionSolicitud === 'function' ? botonConfirmacionSolicitud(s) : ''}
             <button class="page-btn" style="padding:8px 14px" onclick="navPush(()=>abrirDetalleSolicitud(${id}));abrirPerfilVacaciones(${s.personal_id})">Ver trabajador</button>
             <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="abrirFormVacaciones(null, ${id})">Editar</button>
           </div>
@@ -10451,7 +10456,7 @@ async function abrirBitacoraTrabajador(personalId) {
     return;
   }
   const ACCION = { crear: 'Creación', editar: 'Edición', estado: 'Cambio de estado', ajuste: 'Ajuste de días', excepcion: 'Excepción autorizada', importar: 'Importación', borrar: 'Borrado' };
-  const ENTIDAD = { ausencia: 'Licencia/ausencia', permiso: 'Permiso por horas', recuperacion: 'Horas recuperadas', personal: 'Ficha' };
+  const ENTIDAD = { ausencia: 'Licencia/ausencia', permiso: 'Permiso por horas', recuperacion: 'Horas recuperadas', confirmacion: 'Confirmación firmada', personal: 'Ficha' };
   cuerpo.innerHTML = filas.map(f => {
     const cuando = new Date(f.created_at);
     return `<div style="border-left:2px solid var(--border);padding:0 0 14px 14px;position:relative">

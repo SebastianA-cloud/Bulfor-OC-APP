@@ -105,6 +105,8 @@ async function portalRecargar() {
   feriados        = datos.feriados || {};
   vacPermisos       = datos.permisos || [];
   vacRecuperaciones = datos.recuperaciones || [];
+  // Confirmaciones firmadas (confirmaciones-vacaciones.js).
+  if (typeof portalCargarConfirmaciones === 'function') await portalCargarConfirmaciones();
   vacVersion++;
 }
 
@@ -267,6 +269,8 @@ function portalRender() {
           <div class="portal-nota">Dos personas no pueden salir a la vez, y mientras alguien está <strong>ausente</strong> (licencia u otra ausencia) no se aprueban vacaciones: elige fechas libres y convérsalas antes con tu equipo. Las marcadas "Pendiente de aprobación" todavía no están confirmadas.</div>`)}
 
         ${portalSeccionHoras()}
+
+        ${typeof portalSeccionConfirmaciones === 'function' ? portalSeccionConfirmaciones() : ''}
 
         ${portalDesplegable('datos', '<i class="ti ti-shield-lock" aria-hidden="true"></i> Tus datos', '', `
           <div class="portal-faq">
