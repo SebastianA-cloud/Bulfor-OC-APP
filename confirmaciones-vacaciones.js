@@ -123,7 +123,7 @@ function renderVacConfirmaciones(cont) {
 function htmlConfirmacionesTrabajador(pid) {
   const lista = vacConfirmaciones.filter(c => c.personal_id === pid);
   return `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px;gap:10px;flex-wrap:wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;gap:10px;flex-wrap:wrap">
       <div style="font-size:14px;font-weight:600">Confirmaciones firmadas</div>
       <button class="page-btn" onclick="abrirSubirConfirmacion({ pid: ${pid} })"><i class="ti ti-upload" aria-hidden="true"></i> Subir confirmación</button>
     </div>
@@ -231,6 +231,8 @@ async function guardarConfirmacion(btn) {
     await cargarConfirmacionesVac();
     cerrarTodosLosModales();
     renderVacaciones();
+    // Si se subió desde la pestaña Confirmaciones de la ficha, se vuelve ahí.
+    if (typeof vacFichaTab !== 'undefined' && vacFichaTab.id === pid && vacFichaTab.tab === 'confirmaciones') abrirPerfilVacaciones(pid);
     toast('Confirmación firmada subida');
   } catch (e) { errorLP(e.message); btn.disabled = false; btn.textContent = 'Guardar'; }
 }

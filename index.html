@@ -9831,6 +9831,26 @@ function textoDistribucion(solicitudId) {
 // ═══════════════════════════════════════════════════════════════════════════
 // PERFIL DE VACACIONES DEL TRABAJADOR
 // ═══════════════════════════════════════════════════════════════════════════
+// Mini menú dentro de la ficha: Saldo · Historial · Confirmaciones. Se
+// recuerda la pestaña mientras se vuelve a la misma persona (por ejemplo,
+// después de subir una confirmación); otra persona abre en "Saldo".
+let vacFichaTab = { id: null, tab: 'saldo' };
+const vacFichaTabDe = id => (vacFichaTab.id === id ? vacFichaTab.tab : 'saldo');
+function vacFichaTabsHTML(id) {
+  const nConf = typeof vacConfirmaciones !== 'undefined' ? vacConfirmaciones.filter(c => c.personal_id === id).length : 0;
+  const nHist = solicitudesDe(id).length;
+  return `<div class="fpp-status-tabs" role="tablist" style="margin-bottom:16px;display:flex;gap:4px;flex-wrap:wrap">${[
+    ['saldo', 'Saldo'], ['historial', `Historial${nHist ? ` (${nHist})` : ''}`], ['confirmaciones', `Confirmaciones${nConf ? ` (${nConf})` : ''}`],
+  ].map(([t, label]) => `<button role="tab" class="fpp-status-tab${vacFichaTabDe(id) === t ? ' active' : ''}" data-tab="${t}" onclick="vacFichaVerTab(${id}, '${t}')">${label}</button>`).join('')}</div>`;
+}
+function vacFichaVerTab(id, tab) {
+  vacFichaTab = { id, tab };
+  const modal = document.getElementById('vac-perfil-overlay');
+  if (!modal) return;
+  modal.querySelectorAll('.vac-ficha-panel').forEach(el => { el.hidden = el.dataset.panel !== tab; });
+  modal.querySelectorAll('.fpp-status-tab[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+}
+
 function abrirPerfilVacaciones(id) {
   cerrarTodosLosModales();
   const p = personal.find(x => x.id === id);
@@ -9882,6 +9902,8 @@ function abrirPerfilVacaciones(id) {
           ${ultimas ? ` Las últimas que tomó fueron del ${fDate(ultimas.fecha_inicio)} al ${fDate(ultimas.fecha_fin)}.` : ''}
         </div>
 
+        ${vacFichaTabsHTML(id)}
+        <div class="vac-ficha-panel" data-panel="saldo"${vacFichaTabDe(id) === 'saldo' ? '' : ' hidden'}>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap">
           <div style="font-size:14px;font-weight:600">Saldo de vacaciones</div>
           <button class="page-btn" onclick="abrirFormPeriodo(${id})"><i class="ti ti-plus" aria-hidden="true"></i> Agregar período</button>
@@ -9922,7 +9944,9 @@ function abrirPerfilVacaciones(id) {
            </div>`}
 
         ${typeof htmlTarjetaGanados === 'function' ? htmlTarjetaGanados(id) : ''}
+        </div>
 
+        <div class="vac-ficha-panel" data-panel="historial"${vacFichaTabDe(id) === 'historial' ? '' : ' hidden'}>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap">
           <div style="font-size:14px;font-weight:600">Historial de vacaciones</div>
           <div style="display:flex;gap:8px">
@@ -9943,8 +9967,11 @@ function abrirPerfilVacaciones(id) {
               <td style="font-size:12px;color:var(--text-2);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(x.observaciones || '')}">${escapeHtml(x.observaciones || '—')}</td>
             </tr>`).join('')}</tbody></table></div>`
         : '<div class="table-card" style="padding:22px;text-align:center;font-size:13px;color:var(--text-2)">Sin vacaciones registradas todavía.</div>'}
+        </div>
 
+        <div class="vac-ficha-panel" data-panel="confirmaciones"${vacFichaTabDe(id) === 'confirmaciones' ? '' : ' hidden'}>
         ${typeof htmlConfirmacionesTrabajador === 'function' ? htmlConfirmacionesTrabajador(id) : ''}
+        </div>
 
         <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button class="page-btn" style="padding:8px 14px" onclick="abrirBitacoraTrabajador(${id})"><i class="ti ti-history" aria-hidden="true"></i> Ver cambios registrados</button>
