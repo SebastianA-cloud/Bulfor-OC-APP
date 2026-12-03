@@ -1245,6 +1245,7 @@
 <script src="portal-trabajador.js"></script>
 <script src="licencias-permisos.js"></script>
 <script src="confirmaciones-vacaciones.js"></script>
+<script src="vacaciones-ganadas.js"></script>
 <script src="ver-contrasena.js"></script>
 <script>
 // ─── CONFIG ────────────────────────────────────────────────────────────────
@@ -9101,7 +9102,7 @@ function saldoHoyYProximos(personalId) {
   const desdeDe = id => ((vacPeriodos.find(x => x.id === id) || {}).disponible_desde) || null;
   const hoyPeriodos = s.periodos.filter(p => { const d = desdeDe(p.id); return !d || d <= hoy; });
   const proximos = s.periodos.filter(p => { const d = desdeDe(p.id); return d && d > hoy && p.disponibles > 0; })
-    .map(p => ({ periodo: p.periodo, disponibles: p.disponibles, desde: desdeDe(p.id) }));
+    .map(p => ({ id: p.id, periodo: p.periodo, disponibles: p.disponibles, desde: desdeDe(p.id) }));
   return {
     saldo: s,
     hoy: redondear(hoyPeriodos.reduce((n, p) => n + p.disponibles, 0)),
@@ -9112,7 +9113,9 @@ function saldoHoyYProximos(personalId) {
 
 // Las mismas dos líneas en el listado y en la ficha: "del 25/26" y "+15 del 26/27 desde el 01-12-2026".
 function htmlProximosPeriodos(sh) {
-  return sh.proximos.map(x => `<div style="color:var(--amber)">+${x.disponibles} del ${escapeHtml(x.periodo)} desde el ${fDate(x.desde)}</div>`).join('');
+  // Debajo, lo que ya lleva ganado de ese período (vacaciones-ganadas.js).
+  return sh.proximos.map(x => `<div style="color:var(--amber)">+${x.disponibles} del ${escapeHtml(x.periodo)} desde el ${fDate(x.desde)}</div>`
+    + (typeof htmlGanadoCorto === 'function' ? htmlGanadoCorto(x.id) : '')).join('');
 }
 
 // ─── Estados derivados ─────────────────────────────────────────────────────
@@ -9918,6 +9921,8 @@ function abrirPerfilVacaciones(id) {
              <button class="page-btn" style="padding:8px 16px" onclick="abrirFormPeriodo(${id})">Asignar el primer período</button>
            </div>`}
 
+        ${typeof htmlTarjetaGanados === 'function' ? htmlTarjetaGanados(id) : ''}
+
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap">
           <div style="font-size:14px;font-weight:600">Historial de vacaciones</div>
           <div style="display:flex;gap:8px">
@@ -9938,6 +9943,8 @@ function abrirPerfilVacaciones(id) {
               <td style="font-size:12px;color:var(--text-2);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(x.observaciones || '')}">${escapeHtml(x.observaciones || '—')}</td>
             </tr>`).join('')}</tbody></table></div>`
         : '<div class="table-card" style="padding:22px;text-align:center;font-size:13px;color:var(--text-2)">Sin vacaciones registradas todavía.</div>'}
+
+        ${typeof htmlConfirmacionesTrabajador === 'function' ? htmlConfirmacionesTrabajador(id) : ''}
 
         <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button class="page-btn" style="padding:8px 14px" onclick="abrirBitacoraTrabajador(${id})"><i class="ti ti-history" aria-hidden="true"></i> Ver cambios registrados</button>
@@ -10342,6 +10349,7 @@ function abrirDetalleSolicitud(id) {
           ${s.origen === 'excel' ? '<div style="margin-top:6px;color:var(--text-3)">Registro migrado desde el control en Excel.</div>' : ''}
           ${s.origen === 'portal' ? '<div style="margin-top:6px;color:var(--text-3)">Pedida por el trabajador desde el portal. Al aprobar o rechazar se le avisa por correo.</div>' : ''}
           ${adelantoDeSolicitud(s).length ? `<div style="margin-top:6px;color:var(--amber)"><strong>Adelanto:</strong> ${textoAdelanto(adelantoDeSolicitud(s))}.</div>` : ''}
+          ${adelantoDeSolicitud(s).length && typeof avisoGanadoSolicitud === 'function' ? avisoGanadoSolicitud(s) : ''}
         </div>
 
         ${otros.length ? `<div style="background:var(--amber-light);border:1px solid var(--amber);border-radius:var(--radius);padding:11px 14px;margin-bottom:16px;font-size:12.5px;color:var(--amber)">
