@@ -9468,9 +9468,11 @@ function cambiarTabVac(tab) { vacTab = tab; renderVacaciones(); }
 function renderVacaciones() {
   const tabs = document.getElementById('vac-tabs');
   if (!tabs) return;
-  tabs.innerHTML = [
-    ['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario'], ['licencias', 'Licencias y permisos'], ['confirmaciones', 'Confirmaciones'], ['historial', 'Historial'],
-  ].map(([id, label]) => `<button class="fpp-status-tab${vacTab === id ? ' active' : ''}" onclick="cambiarTabVac('${id}')">${label}</button>`).join('');
+  // Solo lo general. Licencias y permisos, historial y confirmaciones de cada
+  // persona viven dentro de su ficha (pedido de Seba, 03-12-2026).
+  const TABS_VAC = [['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario']];
+  if (!TABS_VAC.some(([id]) => id === vacTab)) vacTab = 'resumen';
+  tabs.innerHTML = TABS_VAC.map(([id, label]) => `<button class="fpp-status-tab${vacTab === id ? ' active' : ''}" onclick="cambiarTabVac('${id}')">${label}</button>`).join('');
 
   const cont = document.getElementById('vac-contenido');
   if (!personal.length) {
@@ -9481,9 +9483,6 @@ function renderVacaciones() {
   if (vacTab === 'resumen')    return renderVacResumen(cont);
   if (vacTab === 'personal')   return renderVacPersonal(cont);
   if (vacTab === 'calendario') return renderVacCalendario(cont);
-  if (vacTab === 'historial')  return renderVacHistorial(cont);
-  if (vacTab === 'licencias')  return renderVacLicencias(cont);
-  if (vacTab === 'confirmaciones') return renderVacConfirmaciones(cont);
 }
 
 // ─── Pestaña Resumen ───────────────────────────────────────────────────────
@@ -9554,7 +9553,7 @@ function alertasVacaciones() {
     onclick: `navReset();abrirDetalleSolicitud(${s.id})` }));
   if (pendientes.length) out.push({ tipo: 'warn',
     texto: `Hay <strong>${pendientes.length}</strong> solicitud${pendientes.length === 1 ? '' : 'es'} pendiente${pendientes.length === 1 ? '' : 's'} de aprobación.`,
-    onclick: `cambiarTabVac('historial');setTimeout(()=>{const s=document.getElementById('vac-f-estado');if(s){s.value='pendiente';filtrarHistorialVac()}},50)` });
+    onclick: `abrirPendientesVac()` });
 
   // Períodos viejos con saldo: son los que se pueden perder. El umbral es
   // DOS períodos atrás, no uno — el período inmediatamente anterior sigue
@@ -9728,93 +9727,19 @@ function renderVacCalendario(cont) {
     </div>`;
 }
 
-// ─── Pestaña Historial ─────────────────────────────────────────────────────
-function filtrarHistorialVac() {
-  vacFiltros.trabajador = document.getElementById('vac-f-trabajador').value;
-  vacFiltros.estado     = document.getElementById('vac-f-estado').value;
-  vacFiltros.periodo    = document.getElementById('vac-f-periodo').value;
-  vacFiltros.anio       = document.getElementById('vac-f-anio').value;
-  vacFiltros.q          = document.getElementById('vac-f-busca').value;
-  renderTablaHistorialVac();
-}
-
-function historialFiltrado() {
-  const q = (vacFiltros.q || '').toLowerCase();
-  // Qué períodos usó cada solicitud, para poder filtrar por período.
-  const periodosDeSolicitud = new Map();
-  const periodoPorId = new Map(vacPeriodos.map(p => [p.id, p.periodo]));
-  vacDistribucion.forEach(d => {
-    const arr = periodosDeSolicitud.get(d.solicitud_id) || [];
-    arr.push(periodoPorId.get(d.periodo_id));
-    periodosDeSolicitud.set(d.solicitud_id, arr);
-  });
-
-  return vacSolicitudes.filter(s => {
-    if (vacFiltros.trabajador && String(s.personal_id) !== vacFiltros.trabajador) return false;
-    if (vacFiltros.estado && s.estado !== vacFiltros.estado) return false;
-    if (vacFiltros.anio && s.fecha_inicio.slice(0,4) !== vacFiltros.anio) return false;
-    if (vacFiltros.periodo && !(periodosDeSolicitud.get(s.id) || []).includes(vacFiltros.periodo)) return false;
-    if (q && !(nombreDe(s.personal_id).toLowerCase().includes(q) || (s.observaciones || '').toLowerCase().includes(q))) return false;
-    return true;
-  }).sort((a,b) => b.fecha_inicio.localeCompare(a.fecha_inicio));
-}
-
-function renderVacHistorial(cont) {
-  const anios = [...new Set(vacSolicitudes.map(s => s.fecha_inicio.slice(0,4)))].sort().reverse();
-  const periodos = [...new Set(vacPeriodos.map(p => p.periodo))].sort();
-  const opt = (v, label, sel) => `<option value="${v}"${sel === v ? ' selected' : ''}>${label}</option>`;
-  cont.innerHTML = `
-    <div class="toolbar" style="flex-wrap:wrap">
-      <div class="search-wrap" style="min-width:200px">
-        <span class="search-icon"><i class="ti ti-search"></i></span>
-        <input type="text" id="vac-f-busca" value="${escapeHtml(vacFiltros.q)}" placeholder="Buscar por nombre u observación…" oninput="filtrarHistorialVac()">
-      </div>
-      <select id="vac-f-trabajador" onchange="filtrarHistorialVac()" aria-label="Trabajador">
-        ${opt('', 'Todos los trabajadores', vacFiltros.trabajador)}
-        ${personal.map(p => opt(String(p.id), escapeHtml(p.nombre), vacFiltros.trabajador)).join('')}
-      </select>
-      <select id="vac-f-estado" onchange="filtrarHistorialVac()" aria-label="Estado">
-        ${opt('', 'Todos los estados', vacFiltros.estado)}
-        ${['pendiente','aprobado','rechazado','cancelado'].map(e => opt(e, ESTADOS_VAC[e].label, vacFiltros.estado)).join('')}
-      </select>
-      <select id="vac-f-periodo" onchange="filtrarHistorialVac()" aria-label="Período">
-        ${opt('', 'Todos los períodos', vacFiltros.periodo)}
-        ${periodos.map(p => opt(p, 'Período ' + p, vacFiltros.periodo)).join('')}
-      </select>
-      <select id="vac-f-anio" onchange="filtrarHistorialVac()" aria-label="Año">
-        ${opt('', 'Todos los años', vacFiltros.anio)}
-        ${anios.map(a => opt(a, a, vacFiltros.anio)).join('')}
-      </select>
-    </div>
-    <div id="vac-historial-tabla"></div>`;
-  renderTablaHistorialVac();
-}
-
-function renderTablaHistorialVac() {
-  const cont = document.getElementById('vac-historial-tabla');
-  if (!cont) return;
-  const lista = historialFiltrado();
-  const totalDias = redondear(lista.filter(s => s.estado === 'aprobado').reduce((n,s) => n + Number(s.dias_habiles), 0));
-  if (!lista.length) { cont.innerHTML = mensajeVacioRRHH('Sin registros', 'No hay vacaciones que coincidan con estos filtros.'); return; }
-  cont.innerHTML = `
-    <div style="font-size:12px;color:var(--text-2);margin-bottom:10px">
-      ${lista.length} registro${lista.length === 1 ? '' : 's'} · ${totalDias} día${totalDias === 1 ? '' : 's'} aprobados
-    </div>
-    <div class="table-card"><table>
-      <thead><tr>
-        <th>Trabajador</th><th>Desde</th><th>Hasta</th>
-        <th style="text-align:center">Días</th><th>Período utilizado</th><th>Estado</th><th>Observación</th>
-      </tr></thead>
-      <tbody>${lista.map(s => `
-        <tr onclick="navReset();abrirDetalleSolicitud(${s.id})">
-          <td style="font-weight:500">${escapeHtml(nombreDe(s.personal_id))}</td>
-          <td style="white-space:nowrap;font-size:12.5px">${fDate(s.fecha_inicio)}</td>
-          <td style="white-space:nowrap;font-size:12.5px">${fDate(s.fecha_fin)}</td>
-          <td style="text-align:center;font-weight:500">${s.dias_habiles}</td>
-          <td style="font-size:12px;color:var(--text-2)">${escapeHtml(textoDistribucion(s.id)) || '—'}</td>
-          <td>${badgeVac(estadoVisualSolicitud(s))}</td>
-          <td style="font-size:12px;color:var(--text-2);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(s.observaciones || '')}">${escapeHtml(s.observaciones || '—')}</td>
-        </tr>`).join('')}</tbody></table></div>`;
+// ─── Solicitudes pendientes (desde la alerta del Resumen) ──────────────────
+// Antes estaba la pestaña Historial con filtros; ahora el historial de cada
+// persona está en su ficha y aquí solo se listan las que esperan respuesta.
+function abrirPendientesVac() {
+  const lista = vacSolicitudes.filter(s => s.estado === 'pendiente').sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
+  modalLP('vac-pendientes-overlay', 'Solicitudes pendientes de aprobación', lista.length ? `<div class="table-card" style="padding:0">${lista.map(s => `
+      <div class="vac-alerta" onclick="navReset();abrirDetalleSolicitud(${s.id})">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:500">${escapeHtml(nombreDe(s.personal_id))}</div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${rangoLegible(s.fecha_inicio, s.fecha_fin)} · ${s.dias_habiles} día${Number(s.dias_habiles) === 1 ? '' : 's'}${s.origen === 'portal' ? ' · pedida desde el portal' : ''}${adelantoDeSolicitud(s).length ? ' · <strong>adelanto</strong>' : ''}</div>
+        </div>
+        <i class="ti ti-chevron-right" style="color:var(--text-3)" aria-hidden="true"></i>
+      </div>`).join('')}</div>` : '<div style="font-size:13px;color:var(--text-2)">No hay solicitudes pendientes.</div>');
 }
 
 function tramosDe(solicitudId) {
@@ -9831,7 +9756,8 @@ function textoDistribucion(solicitudId) {
 // ═══════════════════════════════════════════════════════════════════════════
 // PERFIL DE VACACIONES DEL TRABAJADOR
 // ═══════════════════════════════════════════════════════════════════════════
-// Mini menú dentro de la ficha: Saldo · Historial · Confirmaciones. Se
+// Mini menú dentro de la ficha: Saldo · Historial · Licencias y permisos ·
+// Confirmaciones. Se
 // recuerda la pestaña mientras se vuelve a la misma persona (por ejemplo,
 // después de subir una confirmación); otra persona abre en "Saldo".
 let vacFichaTab = { id: null, tab: 'saldo' };
@@ -9839,8 +9765,13 @@ const vacFichaTabDe = id => (vacFichaTab.id === id ? vacFichaTab.tab : 'saldo');
 function vacFichaTabsHTML(id) {
   const nConf = typeof vacConfirmaciones !== 'undefined' ? vacConfirmaciones.filter(c => c.personal_id === id).length : 0;
   const nHist = solicitudesDe(id).length;
+  // Permisos o recuperaciones del trabajador que esperan respuesta.
+  const nLic = typeof vacPermisos !== 'undefined'
+    ? vacPermisos.filter(x => x.personal_id === id && x.estado === 'pendiente').length
+      + vacRecuperaciones.filter(x => x.personal_id === id && estadoRecup(x) === 'informada').length : 0;
   return `<div class="fpp-status-tabs" role="tablist" style="margin-bottom:16px;display:flex;gap:4px;flex-wrap:wrap">${[
-    ['saldo', 'Saldo'], ['historial', `Historial${nHist ? ` (${nHist})` : ''}`], ['confirmaciones', `Confirmaciones${nConf ? ` (${nConf})` : ''}`],
+    ['saldo', 'Saldo'], ['historial', `Historial${nHist ? ` (${nHist})` : ''}`],
+    ['licencias', `Licencias y permisos${nLic ? ` <span class="badge-estado warn" style="font-size:10.5px;padding:0 6px;margin-left:2px">${nLic}</span>` : ''}`], ['confirmaciones', `Confirmaciones${nConf ? ` (${nConf})` : ''}`],
   ].map(([t, label]) => `<button role="tab" class="fpp-status-tab${vacFichaTabDe(id) === t ? ' active' : ''}" data-tab="${t}" onclick="vacFichaVerTab(${id}, '${t}')">${label}</button>`).join('')}</div>`;
 }
 function vacFichaVerTab(id, tab) {
@@ -9967,6 +9898,10 @@ function abrirPerfilVacaciones(id) {
               <td style="font-size:12px;color:var(--text-2);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(x.observaciones || '')}">${escapeHtml(x.observaciones || '—')}</td>
             </tr>`).join('')}</tbody></table></div>`
         : '<div class="table-card" style="padding:22px;text-align:center;font-size:13px;color:var(--text-2)">Sin vacaciones registradas todavía.</div>'}
+        </div>
+
+        <div class="vac-ficha-panel" data-panel="licencias"${vacFichaTabDe(id) === 'licencias' ? '' : ' hidden'}>
+        ${typeof htmlLicenciasTrabajador === 'function' ? htmlLicenciasTrabajador(id) : ''}
         </div>
 
         <div class="vac-ficha-panel" data-panel="confirmaciones"${vacFichaTabDe(id) === 'confirmaciones' ? '' : ' hidden'}>
