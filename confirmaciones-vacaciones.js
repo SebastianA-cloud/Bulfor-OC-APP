@@ -118,6 +118,26 @@ function renderVacConfirmaciones(cont) {
     <div class="vac-dos-columnas">${tarjetaPorSubir}${tarjetaSubidas}</div>`;
 }
 
+// Sección de la ficha del trabajador (index.html, abrirPerfilVacaciones): sus
+// confirmaciones firmadas, para no tener que buscarlas en la pestaña.
+function htmlConfirmacionesTrabajador(pid) {
+  const lista = vacConfirmaciones.filter(c => c.personal_id === pid);
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;gap:10px;flex-wrap:wrap">
+      <div style="font-size:14px;font-weight:600">Confirmaciones firmadas</div>
+      <button class="page-btn" onclick="abrirSubirConfirmacion({ pid: ${pid} })"><i class="ti ti-upload" aria-hidden="true"></i> Subir confirmación</button>
+    </div>
+    ${lista.length ? `<div class="table-card" style="padding:0">${lista.map(c => `
+      <div class="vac-alerta" style="cursor:default">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:500">${rangoLegible(c.fecha_inicio, c.fecha_fin)}${c.dias_habiles != null ? ` · ${String(Number(c.dias_habiles)).replace('.', ',')} día${Number(c.dias_habiles) === 1 ? '' : 's'}` : ''}</div>
+          <div style="font-size:11px;color:var(--text-3);margin-top:2px">${escapeHtml(c.nombre_archivo || '')}${c.observacion ? ' · ' + escapeHtml(c.observacion) : ''}</div>
+        </div>
+        <button class="page-btn" style="padding:6px 10px" onclick="verConfirmacion(${c.id})" title="Ver el documento firmado"><i class="ti ti-eye" aria-hidden="true"></i> Ver</button>
+      </div>`).join('')}</div>`
+    : '<div class="table-card" style="padding:18px;text-align:center;font-size:13px;color:var(--text-2)">Todavía no tiene confirmaciones firmadas subidas.</div>'}`;
+}
+
 // Botón del detalle de una solicitud aprobada (index.html, abrirDetalleSolicitud).
 function botonConfirmacionSolicitud(s) {
   if (s.estado !== 'aprobado') return '';
@@ -211,6 +231,8 @@ async function guardarConfirmacion(btn) {
     await cargarConfirmacionesVac();
     cerrarTodosLosModales();
     renderVacaciones();
+    // Si se subió desde la pestaña Confirmaciones de la ficha, se vuelve ahí.
+    if (typeof vacFichaTab !== 'undefined' && vacFichaTab.id === pid && vacFichaTab.tab === 'confirmaciones') abrirPerfilVacaciones(pid);
     toast('Confirmación firmada subida');
   } catch (e) { errorLP(e.message); btn.disabled = false; btn.textContent = 'Guardar'; }
 }

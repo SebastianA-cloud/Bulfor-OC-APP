@@ -244,7 +244,8 @@ function portalRender() {
             `<strong>${p.disponibles}</strong> disponible${p.disponibles === 1 ? '' : 's'} · <span style="color:${usableHoy(p) ? 'var(--green)' : 'var(--amber)'}">${usableHoy(p) ? 'ya lo puedes usar' : 'desde el ' + fDate(periodoUsableDesde(p.id))}</span>`,
             `${portalBarraPeriodo(p)}
              <div style="font-size:12px;color:var(--text-2);margin-top:8px">Te corresponden <strong>${p.totales}</strong> días${p.progresivos ? `, incluido${p.progresivos === 1 ? '' : 's'} ${p.progresivos} día${p.progresivos === 1 ? '' : 's'} progresivo${p.progresivos === 1 ? '' : 's'}` : ''}.</div>
-             ${p.observacion ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:4px">${escapeHtml(p.observacion)}</div>` : ''}`,
+             ${p.observacion ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:4px">${escapeHtml(p.observacion)}</div>` : ''}
+             ${!usableHoy(p) && typeof portalHtmlGanado === 'function' ? portalHtmlGanado(p.id) : ''}`,
             'portal-desp-interno')).join('') : '<div class="portal-vacio">Aún no tienes períodos asignados.</div>')
           + '<div class="portal-nota">Los días se descuentan primero del período más antiguo. Usar días de un período antes de su fecha es un <strong>adelanto</strong> y debe estar conversado con Jefatura.</div>')}
 
@@ -505,10 +506,13 @@ function portalRecalcular() {
     html += `<div style="font-size:12.5px;margin-top:6px">Te quedarían <strong>${redondear(saldo.disponibles - dias)}</strong> días en total.</div>`;
     // Misma regla que la base: se gasta primero el período más antiguo; lo
     // que salga de un período que aún no se puede usar en esa fecha es adelanto.
-    const adel = sugerirDistribucion(t.id, dias).tramos
+    const tramosSug = sugerirDistribucion(t.id, dias).tramos;
+    const adel = tramosSug
       .map(tr => ({ periodo: tr.periodo, dias: tr.dias, desde: periodoUsableDesde(tr.periodo_id) }))
       .filter(tr => tr.desde && tr.desde > desde);
     if (adel.length) html += `<div class="portal-aviso warn" style="margin-top:8px"><strong>Estás adelantando vacaciones:</strong> ${textoAdelanto(adel)}. Envíala solo si ya lo conversaste con Jefatura; la solicitud le llegará marcada como adelanto.</div>`;
+    // Cuánto habrá ganado de ese período para entonces (vacaciones-ganadas.js). Solo avisa.
+    if (adel.length && typeof portalAvisoGanado === 'function') html += portalAvisoGanado(tramosSug.filter(tr => { const d = periodoUsableDesde(tr.periodo_id); return d && d > desde; }), desde);
   }
   if (cruce) { html += `<div class="portal-aviso err" style="margin-top:8px">Ya tienes vacaciones ${cruce.estado === 'pendiente' ? 'pedidas' : 'aprobadas'} que se cruzan con esas fechas (${rangoLegible(cruce.fecha_inicio, cruce.fecha_fin)}).</div>`; ok = false; }
   // Regla del POS-AD-28: dos personas no salen a la vez, y no se aprueban
