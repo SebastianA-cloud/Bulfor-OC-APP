@@ -3,8 +3,9 @@
 //
 // Al volver de vacaciones, el trabajador firma la Confirmación RE-AD-28
 // (botón Comprobante). La oficina la escanea o fotografía y la sube aquí:
-//  · Pestaña Vacaciones › "Confirmaciones": las que faltan por subir y todas
-//    las ya subidas (ver, descargar, borrar).
+//  · Ficha del trabajador › pestaña "Confirmaciones": las suyas (ver, subir,
+//    borrar). Hasta el 03-12-2026 había además una pestaña general en
+//    Vacaciones; Seba la quitó por redundante.
 //  · Resumen › Alertas: "Las vacaciones de X terminaron ayer: falta subir la
 //    confirmación firmada". El aviso se va solo cuando se sube el documento.
 //  · Detalle de una solicitud aprobada: botón para subirla o verla.
@@ -60,64 +61,6 @@ function alertasConfirmaciones() {
     onclick: `abrirSubirConfirmacion({ solicitudId: ${s.id} })` }));
 }
 
-// ─── Pestaña "Confirmaciones" ──────────────────────────────────────────────
-let confFiltroPersona = '';
-function renderVacConfirmaciones(cont) {
-  const porSubir = confirmacionesPorSubir();
-  const lista = vacConfirmaciones.filter(c => !confFiltroPersona || c.personal_id === Number(confFiltroPersona));
-  const anio = vacHoy().slice(0, 4);
-  const delAnio = vacConfirmaciones.filter(c => c.fecha_fin.slice(0, 4) === anio).length;
-
-  const tarjetaPorSubir = `
-    <div class="table-card" style="padding:0">
-      <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600">Por subir</div>
-      ${porSubir.length ? porSubir.map(s => `
-        <div class="vac-alerta" onclick="abrirSubirConfirmacion({ solicitudId: ${s.id} })">
-          <div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:500">${escapeHtml(nombreDe(s.personal_id))}</div>
-            <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${rangoLegible(s.fecha_inicio, s.fecha_fin)} · ${s.dias_habiles} día${Number(s.dias_habiles) === 1 ? '' : 's'} · terminaron ${confCuandoTermino(s.fecha_fin)}</div>
-          </div>
-          <span style="flex-shrink:0;white-space:nowrap;font-size:11.5px;font-weight:600;color:var(--amber)">Falta firmada</span>
-          <i class="ti ti-upload" style="color:var(--text-3)" aria-hidden="true"></i>
-        </div>`).join('')
-      : '<div style="padding:18px;font-size:13px;color:var(--text-3)">Todas las vacaciones terminadas tienen su confirmación subida.</div>'}
-      <div style="padding:10px 18px;font-size:11.5px;color:var(--text-3);border-top:1px solid var(--border)">Aparecen las vacaciones aprobadas en la app que ya terminaron. Imprime el comprobante desde la solicitud, fírmenlo al regreso y súbelo escaneado o como foto.</div>
-    </div>`;
-
-  const tarjetaSubidas = `
-    <div class="table-card" style="padding:0">
-      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="font-size:13px;font-weight:600">Confirmaciones firmadas</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <select onchange="confFiltroPersona=this.value;renderVacaciones()" aria-label="Filtrar por trabajador" style="padding:6px 8px">
-            <option value="">Todo el personal</option>
-            ${personal.map(p => `<option value="${p.id}"${String(p.id) === String(confFiltroPersona) ? ' selected' : ''}>${escapeHtml(p.nombre)}</option>`).join('')}
-          </select>
-          <button class="page-btn" style="padding:7px 12px" onclick="abrirSubirConfirmacion({})"><i class="ti ti-upload" aria-hidden="true"></i> Subir confirmación</button>
-        </div>
-      </div>
-      ${lista.length ? lista.map(c => `
-        <div class="vac-alerta" style="cursor:default">
-          <div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:500">${escapeHtml(nombreDe(c.personal_id))}</div>
-            <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${rangoLegible(c.fecha_inicio, c.fecha_fin)}${c.dias_habiles != null ? ` · ${String(Number(c.dias_habiles)).replace('.', ',')} día${Number(c.dias_habiles) === 1 ? '' : 's'}` : ''}${c.solicitud_id ? '' : ' · sin solicitud en la app'}</div>
-            <div style="font-size:11px;color:var(--text-3);margin-top:2px">Subida el ${fDate(String(c.created_at).slice(0, 10))}${c.creado_por ? ' por ' + escapeHtml(c.creado_por) : ''}${c.observacion ? ' · ' + escapeHtml(c.observacion) : ''}</div>
-          </div>
-          <button class="page-btn" style="padding:6px 10px" onclick="verConfirmacion(${c.id})" title="Ver el documento firmado"><i class="ti ti-eye" aria-hidden="true"></i> Ver</button>
-          <button class="page-btn" style="padding:6px 10px;color:var(--red)" onclick="borrarConfirmacion(${c.id}, this)" title="Borrar este documento" aria-label="Borrar"><i class="ti ti-trash" aria-hidden="true"></i></button>
-        </div>`).join('')
-      : `<div style="padding:18px;font-size:13px;color:var(--text-3)">${vacConfirmaciones.length ? 'Este trabajador no tiene confirmaciones subidas.' : 'Todavía no se ha subido ninguna confirmación firmada.'}</div>`}
-    </div>`;
-
-  cont.innerHTML = `
-    <div class="fpp-resumen" style="grid-template-columns:repeat(3,1fr)">
-      <div class="stat"><div class="stat-label">Por subir</div><div class="stat-val" style="color:${porSubir.length ? 'var(--amber)' : 'var(--text)'}">${porSubir.length}</div><div class="stat-sub">vacaciones terminadas sin firmada</div></div>
-      <div class="stat"><div class="stat-label">Subidas ${anio}</div><div class="stat-val">${delAnio}</div><div class="stat-sub">confirmaciones de este año</div></div>
-      <div class="stat"><div class="stat-label">Total subidas</div><div class="stat-val">${vacConfirmaciones.length}</div><div class="stat-sub">las ve cada trabajador en su portal</div></div>
-    </div>
-    <div class="vac-dos-columnas">${tarjetaPorSubir}${tarjetaSubidas}</div>`;
-}
-
 // Sección de la ficha del trabajador (index.html, abrirPerfilVacaciones): sus
 // confirmaciones firmadas, para no tener que buscarlas en la pestaña.
 function htmlConfirmacionesTrabajador(pid) {
@@ -134,6 +77,7 @@ function htmlConfirmacionesTrabajador(pid) {
           <div style="font-size:11px;color:var(--text-3);margin-top:2px">${escapeHtml(c.nombre_archivo || '')}${c.observacion ? ' · ' + escapeHtml(c.observacion) : ''}</div>
         </div>
         <button class="page-btn" style="padding:6px 10px" onclick="verConfirmacion(${c.id})" title="Ver el documento firmado"><i class="ti ti-eye" aria-hidden="true"></i> Ver</button>
+        <button class="page-btn" style="padding:6px 10px;color:var(--red)" onclick="borrarConfirmacion(${c.id}, this)" title="Borrar este documento" aria-label="Borrar"><i class="ti ti-trash" aria-hidden="true"></i></button>
       </div>`).join('')}</div>`
     : '<div class="table-card" style="padding:18px;text-align:center;font-size:13px;color:var(--text-2)">Todavía no tiene confirmaciones firmadas subidas.</div>'}`;
 }
@@ -150,7 +94,10 @@ function botonConfirmacionSolicitud(s) {
 // ─── Subir una confirmación ────────────────────────────────────────────────
 // Desde una solicitud (viene llena) o suelta, para vacaciones que no están en
 // la app (las de 2026 cargadas solo como días usados).
+// Si se abre desde la ficha (pid sin solicitud), al guardar se vuelve a ella.
+let confVolverA = null;
 function abrirSubirConfirmacion({ solicitudId, pid }) {
+  confVolverA = !solicitudId && pid ? pid : null;
   const sol = solicitudId ? vacSolicitudes.find(s => s.id === solicitudId) : null;
   const persona = sol ? sol.personal_id : (pid || null);
   modalLP('conf-subir-overlay', 'Subir confirmación firmada', `
@@ -232,7 +179,7 @@ async function guardarConfirmacion(btn) {
     cerrarTodosLosModales();
     renderVacaciones();
     // Si se subió desde la pestaña Confirmaciones de la ficha, se vuelve ahí.
-    if (typeof vacFichaTab !== 'undefined' && vacFichaTab.id === pid && vacFichaTab.tab === 'confirmaciones') abrirPerfilVacaciones(pid);
+    if (confVolverA) { vacFichaTab = { id: confVolverA, tab: 'confirmaciones' }; confVolverA = null; abrirPerfilVacaciones(vacFichaTab.id); }
     toast('Confirmación firmada subida');
   } catch (e) { errorLP(e.message); btn.disabled = false; btn.textContent = 'Guardar'; }
 }
@@ -269,6 +216,9 @@ async function borrarConfirmacion(id, btn) {
   await fetch(confUrlObjeto(c.archivo), { method: 'DELETE', headers: confCabeceras() }).catch(() => {});
   await cargarConfirmacionesVac();
   renderVacaciones();
+  // Se borra desde la ficha del trabajador: se vuelve a su pestaña Confirmaciones.
+  vacFichaTab = { id: c.personal_id, tab: 'confirmaciones' };
+  abrirPerfilVacaciones(c.personal_id);
   toast('Confirmación borrada');
 }
 

@@ -68,52 +68,44 @@ function avisoAusenciasHTML(personalId, desde, hasta) {
   </div>`;
 }
 
-// ─── Pestaña "Licencias y permisos" ────────────────────────────────────────
-function renderVacLicencias(cont) {
+// ─── Licencias y permisos de UN trabajador (pestaña de su ficha) ───────────
+// Antes había una pestaña general con todo el personal; desde el 03-12-2026
+// (pedido de Seba) cada persona tiene esto dentro de su ficha de vacaciones.
+function htmlLicenciasTrabajador(pid) {
   const hoy = vacHoy();
-  const activos = personal.filter(p => p.estado === 'activo');
-  const ausentesHoy = vacAusencias.filter(a => a.fecha_inicio <= hoy && a.fecha_fin >= hoy);
-  const vigentesYFuturas = vacAusencias.filter(a => a.fecha_fin >= hoy).sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
-  const pasadas = vacAusencias.filter(a => a.fecha_fin < hoy).slice(0, 15);
-
+  const aus = vacAusencias.filter(a => a.personal_id === pid);
+  const vigentes = aus.filter(a => a.fecha_fin >= hoy).sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
+  const pasadas = aus.filter(a => a.fecha_fin < hoy).sort((a, b) => b.fecha_inicio.localeCompare(a.fecha_inicio));
   const filaAus = a => `
-    <div class="vac-alerta" onclick="abrirFormAusencia(${a.id})">
+    <div class="vac-alerta" onclick="abrirFormAusencia(${a.id}, ${pid})">
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:500">${escapeHtml(nombreDe(a.personal_id))}</div>
-        <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${escapeHtml(TIPOS_AUSENCIA[a.tipo] || 'Ausencia')} · ${rangoLegible(a.fecha_inicio, a.fecha_fin)}${a.observacion ? ' · ' + escapeHtml(a.observacion) : ''}</div>
+        <div style="font-size:13px;font-weight:500">${escapeHtml(TIPOS_AUSENCIA[a.tipo] || 'Ausencia')}</div>
+        <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${rangoLegible(a.fecha_inicio, a.fecha_fin)}${a.observacion ? ' · ' + escapeHtml(a.observacion) : ''}</div>
       </div>
       ${a.fecha_inicio <= hoy && a.fecha_fin >= hoy ? '<span class="badge-estado err">Ausente hoy</span>' : ''}
       <i class="ti ti-chevron-right" style="color:var(--text-3)" aria-hidden="true"></i>
     </div>`;
-
-  const tarjetaAusencias = `
-    <div class="table-card" style="padding:0">
-      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px">
-        <div style="font-size:13px;font-weight:600">Licencias y ausencias</div>
-        <button class="page-btn" style="padding:7px 12px" onclick="abrirFormAusencia()"><i class="ti ti-plus" aria-hidden="true"></i> Registrar</button>
-      </div>
-      <div style="padding:10px 18px;font-size:12px;color:var(--text-2);border-bottom:1px solid var(--border)">Mientras alguien está ausente no se aprueban vacaciones de otros. En el portal sus compañeros solo ven "Ausente", sin el motivo.</div>
-      ${vigentesYFuturas.length ? vigentesYFuturas.map(filaAus).join('') : '<div style="padding:18px;font-size:13px;color:var(--text-3)">No hay licencias ni ausencias vigentes o próximas.</div>'}
-      ${pasadas.length ? `<details style="border-top:1px solid var(--border)"><summary style="padding:12px 18px;font-size:12.5px;color:var(--text-2);cursor:pointer">Anteriores (${pasadas.length})</summary>${pasadas.map(filaAus).join('')}</details>` : ''}
-    </div>`;
-
-  const tarjetaHoras = htmlTarjetaPermisos(activos);
-
-  const pendPerm = vacPermisos.filter(x => x.estado === 'pendiente').length;
-  const pendRec = vacRecuperaciones.filter(x => estadoRecup(x) === 'informada').length;
-  cont.innerHTML = `
-    <div class="fpp-resumen" style="grid-template-columns:repeat(3,1fr)">
-      <div class="stat${ausentesHoy.length ? ' destacado' : ''}"><div class="stat-label">Ausentes hoy</div><div class="stat-val">${ausentesHoy.length}</div><div class="stat-sub">${ausentesHoy.length ? escapeHtml(ausentesHoy.map(a => nombreDe(a.personal_id).split(' ')[0]).join(', ')) : 'nadie'}</div></div>
-      <div class="stat"><div class="stat-label">Por revisar</div><div class="stat-val" style="color:${pendPerm + pendRec ? 'var(--amber)' : 'var(--text)'}">${pendPerm + pendRec}</div><div class="stat-sub">${pendPerm} permiso${pendPerm === 1 ? '' : 's'} · ${pendRec} recuperaci${pendRec === 1 ? 'ón' : 'ones'}</div></div>
-      <div class="stat"><div class="stat-label">Horas por recuperar</div><div class="stat-val">${fmtHoras(activos.reduce((n, p) => n + saldoPermisos(p.id).porRecuperar, 0))}</div><div class="stat-sub">suma del personal activo</div></div>
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap">
+      <div style="font-size:14px;font-weight:600">Licencias y ausencias</div>
+      <button class="page-btn" onclick="abrirFormAusencia(null, ${pid})"><i class="ti ti-plus" aria-hidden="true"></i> Registrar</button>
     </div>
-    <div class="vac-dos-columnas">${tarjetaAusencias}${tarjetaHoras}</div>`;
+    <div class="table-card" style="padding:0;margin-bottom:22px">
+      ${vigentes.length ? vigentes.map(filaAus).join('') : '<div style="padding:16px 18px;font-size:13px;color:var(--text-3)">Sin licencias ni ausencias vigentes o próximas.</div>'}
+      ${pasadas.length ? `<details style="border-top:1px solid var(--border)"><summary style="padding:12px 18px;font-size:12.5px;color:var(--text-2);cursor:pointer">Anteriores (${pasadas.length})</summary>${pasadas.map(filaAus).join('')}</details>` : ''}
+      <div style="padding:10px 18px;font-size:11.5px;color:var(--text-3);border-top:1px solid var(--border)">Mientras alguien está ausente no se aprueban vacaciones de otros. En el portal sus compañeros solo ven "Ausente", sin el motivo.</div>
+    </div>
+    ${htmlPermisosTrabajador(pid)}`;
 }
 
 function repintarLicencias() {
   renderVacaciones();
   if (typeof renderPersonal === 'function') renderPersonal();
+  // Si el formulario se abrió desde la ficha del trabajador, se vuelve a ella.
+  if (lpVolverA) { const pid = lpVolverA; lpVolverA = null; abrirPermisosTrabajador(pid); }
 }
+// Trabajador cuya ficha abrió el formulario (null si vino del calendario).
+let lpVolverA = null;
 
 function opcionesTrabajadores(sel) {
   return personal.filter(p => p.estado === 'activo' || p.id === sel)
@@ -150,10 +142,11 @@ function botonesLP(guardar, borrar) {
 function errorLP(msg) { const e = document.getElementById('lp-error'); if (e) { e.textContent = msg; e.style.display = 'block'; } }
 
 // ─── Formulario de licencia / ausencia ─────────────────────────────────────
-function abrirFormAusencia(id) {
+function abrirFormAusencia(id, pid) {
+  lpVolverA = pid || null;
   const a = id ? vacAusencias.find(x => x.id === id) : null;
   modalLP('lp-ausencia-overlay', a ? 'Licencia o ausencia' : 'Registrar licencia o ausencia', `
-    ${campoRRHH('lp-a-persona', 'Trabajador', `<select id="lp-a-persona" style="width:100%"><option value="">Elige…</option>${opcionesTrabajadores(a && a.personal_id)}</select>`)}
+    ${campoRRHH('lp-a-persona', 'Trabajador', `<select id="lp-a-persona" style="width:100%"><option value="">Elige…</option>${opcionesTrabajadores(a ? a.personal_id : (pid || null))}</select>`)}
     ${campoRRHH('lp-a-tipo', 'Tipo', `<select id="lp-a-tipo" style="width:100%">${Object.entries(TIPOS_AUSENCIA).map(([k, v]) => `<option value="${k}"${a && a.tipo === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       ${campoRRHH('lp-a-desde', 'Desde', `<input type="date" id="lp-a-desde" value="${(a && a.fecha_inicio) || ''}">`)}
@@ -253,6 +246,11 @@ function saldoPermisos(pid) {
 // Para la lista de alertas del Resumen de Vacaciones.
 function alertasPermisos() {
   const out = [];
+  // Quién está con licencia o ausente hoy (antes se veía en la pestaña general).
+  const hoy = vacHoy();
+  vacAusencias.filter(a => a.fecha_inicio <= hoy && a.fecha_fin >= hoy).forEach(a => out.push({ tipo: 'err',
+    texto: `<strong>${escapeHtml(nombreDe(a.personal_id))}</strong> está ausente hoy (${escapeHtml((TIPOS_AUSENCIA[a.tipo] || 'ausencia').toLowerCase())}, ${rangoLegible(a.fecha_inicio, a.fecha_fin)}): no se aprueban vacaciones en esas fechas.`,
+    onclick: `abrirPermisosTrabajador(${a.personal_id})` }));
   vacPermisos.filter(x => x.estado === 'pendiente').forEach(x => out.push({ tipo: 'warn',
     texto: `<strong>${escapeHtml(nombreDe(x.personal_id))}</strong> pide permiso por ${fmtHoras(x.horas)} el ${fDate(x.fecha)} (${MODALIDAD_PERMISO[x.modalidad].toLowerCase()}).`,
     onclick: `abrirPermisosTrabajador(${x.personal_id})` }));
@@ -262,40 +260,9 @@ function alertasPermisos() {
   return out;
 }
 
-function htmlTarjetaPermisos(activos) {
-  return `
-    <div class="table-card" style="padding:0">
-      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="font-size:13px;font-weight:600">Permisos por horas</div>
-        <div style="display:flex;gap:6px">
-          <button class="page-btn" style="padding:7px 12px" onclick="abrirFormPermiso()"><i class="ti ti-plus" aria-hidden="true"></i> Permiso</button>
-          <button class="page-btn" style="padding:7px 12px" onclick="abrirFormRecuperacion()"><i class="ti ti-plus" aria-hidden="true"></i> Recuperación</button>
-        </div>
-      </div>
-      <div style="padding:10px 18px;font-size:12px;color:var(--text-2);border-bottom:1px solid var(--border)">Cada permiso se <strong>recupera</strong> otro día o se <strong>descuenta de la remuneración</strong>; nunca de las vacaciones. El trabajador informa en el portal qué día recupera y cuántas horas, y tú lo confirmas.</div>
-      ${activos.map(p => {
-        const s = saldoPermisos(p.id);
-        const pend = vacPermisos.filter(x => x.personal_id === p.id && x.estado === 'pendiente').length
-                   + vacRecuperaciones.filter(x => x.personal_id === p.id && estadoRecup(x) === 'informada').length;
-        const partes = [];
-        partes.push(s.porRecuperar > 0 ? `<strong style="color:var(--amber)">debe recuperar ${fmtHoras(s.porRecuperar)}</strong>` : 'sin horas por recuperar');
-        if (s.porConfirmar) partes.push(`${fmtHoras(s.porConfirmar)} por confirmar`);
-        if (s.programadas) partes.push(`${fmtHoras(s.programadas)} programadas`);
-        if (s.descontarMes) partes.push(`${fmtHoras(s.descontarMes)} a descontar este mes`);
-        return `<div class="vac-alerta" onclick="abrirPermisosTrabajador(${p.id})">
-          <div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:500">${escapeHtml(p.nombre)}</div>
-            <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${partes.join(' · ')}</div>
-          </div>
-          ${pend ? `<span class="badge-estado warn" style="flex-shrink:0;white-space:nowrap">${pend} por revisar</span>` : ''}
-          <i class="ti ti-chevron-right" style="color:var(--text-3)" aria-hidden="true"></i>
-        </div>`;
-      }).join('')}
-    </div>`;
-}
-
 // Formulario de permiso (lo registrado por la oficina queda aprobado).
 function abrirFormPermiso(pid) {
+  lpVolverA = pid || null;
   modalLP('lp-permiso-overlay', 'Registrar permiso por horas', `
     ${campoRRHH('lp-p-persona', 'Trabajador', `<select id="lp-p-persona" style="width:100%"><option value="">Elige…</option>${opcionesTrabajadores(pid || null)}</select>`)}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
@@ -334,6 +301,7 @@ async function guardarPermiso(btn) {
 
 // Formulario de recuperación (lo registrado por la oficina queda confirmado).
 function abrirFormRecuperacion(pid) {
+  lpVolverA = pid || null;
   modalLP('lp-recup-overlay', 'Registrar horas recuperadas', `
     ${campoRRHH('lp-r-persona', 'Trabajador', `<select id="lp-r-persona" style="width:100%"><option value="">Elige…</option>${opcionesTrabajadores(pid || null)}</select>`)}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
@@ -368,8 +336,15 @@ async function guardarRecuperacion(btn) {
   } catch (e) { errorLP(e.message); btn.disabled = false; }
 }
 
-// Detalle de un trabajador: sus permisos y recuperaciones, con las acciones.
+// Abre la ficha del trabajador en su pestaña "Licencias y permisos" (desde las
+// alertas del Resumen y después de aprobar, rechazar o borrar algo).
 function abrirPermisosTrabajador(pid) {
+  vacFichaTab = { id: pid, tab: 'licencias' };
+  abrirPerfilVacaciones(pid);
+}
+
+// Permisos por horas y recuperaciones de un trabajador, con las acciones.
+function htmlPermisosTrabajador(pid) {
   const s = saldoPermisos(pid);
   const perm = vacPermisos.filter(x => x.personal_id === pid);
   const rec = vacRecuperaciones.filter(x => x.personal_id === pid);
@@ -396,7 +371,15 @@ function abrirPermisosTrabajador(pid) {
   const tabla = (filas, vacio) => `<div class="table-card" style="margin-bottom:14px"><table>
       <thead><tr><th>Día</th><th style="text-align:center">Horas</th><th>Detalle</th><th>Estado</th><th></th></tr></thead>
       <tbody>${filas || `<tr style="cursor:default"><td colspan="5" style="color:var(--text-3)">${vacio}</td></tr>`}</tbody></table></div>`;
-  modalLP('lp-perm-trab-overlay', escapeHtml(nombreDe(pid)) + ' · permisos por horas', `
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap">
+      <div style="font-size:14px;font-weight:600">Permisos por horas</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="page-btn" onclick="abrirFormRecuperacion(${pid})"><i class="ti ti-plus" aria-hidden="true"></i> Recuperación</button>
+        <button class="page-btn" onclick="abrirFormPermiso(${pid})"><i class="ti ti-plus" aria-hidden="true"></i> Permiso</button>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--text-2);margin-bottom:10px">Cada permiso se <strong>recupera</strong> otro día o se <strong>descuenta de la remuneración</strong>; nunca de las vacaciones. El trabajador informa en el portal qué día recupera y cuántas horas, y tú lo confirmas.</div>
     <div class="fpp-resumen" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
       <div class="stat"><div class="stat-label">Debe recuperar</div><div class="stat-val" style="color:${s.porRecuperar > 0 ? 'var(--amber)' : 'var(--text)'}">${fmtHoras(s.porRecuperar)}</div><div class="stat-sub">${fmtHoras(s.aRecuperar)} pedidas − ${fmtHoras(s.recuperadas)} recuperadas</div></div>
       <div class="stat"><div class="stat-label">Por confirmar</div><div class="stat-val">${fmtHoras(s.porConfirmar)}</div><div class="stat-sub">${s.programadas ? fmtHoras(s.programadas) + ' programadas para días que aún no terminan' : 'días ya terminados'}</div></div>
@@ -406,14 +389,7 @@ function abrirPermisosTrabajador(pid) {
     ${tabla(perm.map(filaPerm).join(''), 'Sin permisos registrados.')}
     <div style="font-size:13px;font-weight:600;margin-bottom:6px">Horas recuperadas</div>
     ${tabla(rec.map(filaRec).join(''), 'Sin recuperaciones registradas.')}
-    <div id="lp-error" style="display:none;font-size:12px;color:var(--red);margin-bottom:10px"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--border);flex-wrap:wrap">
-      <button class="page-btn" style="padding:8px 14px" onclick="cerrarTodosLosModales()">Cerrar</button>
-      <button class="page-btn" style="padding:8px 14px" onclick="abrirFormRecuperacion(${pid})">Registrar recuperación</button>
-      <button class="page-btn" style="padding:8px 16px;background:var(--accent);color:#fff;border-color:var(--accent)" onclick="abrirFormPermiso(${pid})">Registrar permiso</button>
-    </div>`);
-  const shell = document.querySelector('#lp-perm-trab-overlay .modal-shell');
-  if (shell) shell.classList.add('modal-lg');
+    <div id="lp-error" style="display:none;font-size:12px;color:var(--red);margin-bottom:10px"></div>`;
 }
 
 async function cambiarPermiso(id, estado, pid, btn) {
