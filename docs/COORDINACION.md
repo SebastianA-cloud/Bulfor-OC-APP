@@ -64,6 +64,7 @@ Acuerdo indicado por Seba el 29-10-2026. Leer junto a AGENTS.md / CLAUDE.md y do
 | Claude | Explicación de Vacaciones en la "i" de información | claude/busy-hawking-6o5mgy | index.html: encabezado de `page-rrhh-vacaciones` (solo esa página); cerebro y registro | Aprobado por Seba el 03-12-2026; integrado en main mediante PR #54 |
 | Claude | Explicación de Personal en la "i" de información | claude/busy-hawking-6o5mgy | index.html: encabezado de la página Personal (solo esa página); cerebro y registro | Aprobado por Seba el 10-12-2026; integrado en main mediante PR #56 |
 | Claude | Plural "1 día hábil" en Mis confirmaciones firmadas | claude/busy-hawking-6o5mgy | confirmaciones-vacaciones.js (una línea); cerebro y registro | Aprobado por Seba el 10-12-2026; integrado en main mediante PR #57 |
+| Claude | Barra de "Mis días por período": días de antes de la app como usados | claude/busy-hawking-6o5mgy | portal-trabajador.js (barra y texto "Te corresponden"); cerebro y registro | Aprobado por Seba el 10-12-2026; integrado en main mediante PR #58 |
 | Codex | Configurar coordinación y contexto compartido | codex/flujo-coordinacion | AGENTS.md, CLAUDE.md, docs/CEREBRO.md, este registro y plantilla de PR | Aprobado por Seba el 30-10-2026; integración mediante PR #1 |
 | Codex | Filtrar FedEx y Chilexpress por mes/año | codex/envios-por-mes | index.html: filterFedex y filterChilexpress; cerebro y registro | Integrado en main mediante PR #3 el 29-10-2026 |
 

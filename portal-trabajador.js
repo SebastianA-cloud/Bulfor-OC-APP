@@ -176,13 +176,20 @@ function portalEstadoHoy(vigente, pendientes, proxAprobada) {
 }
 
 // Barra de un período: usados (gris), pendientes (amarillo) y disponibles (verde).
+// Días usados antes de la app: se cargaron como ajuste negativo (sin fechas). Para el
+// trabajador son días usados como cualquier otro, así que la barra los suma a "usados"
+// y "Te corresponden" muestra el período completo (base + progresivos). No cambia el saldo.
+function portalDiasAntesApp(p) { return Math.max(0, -(Number(p.ajuste) || 0)); }
+
 function portalBarraPeriodo(p) {
-  const total = Math.max(p.totales, p.utilizados + p.pendientes + Math.max(p.disponibles, 0), 0.0001);
+  const antes = portalDiasAntesApp(p);
+  const usados = redondear(p.utilizados + antes);
+  const total = Math.max(p.totales + antes, usados + p.pendientes + Math.max(p.disponibles, 0), 0.0001);
   const pct = n => Math.max(0, Math.min(100, (n / total) * 100)).toFixed(1);
-  return `<div class="portal-barra" role="img" aria-label="${p.utilizados} usados, ${p.pendientes} pendientes, ${p.disponibles} disponibles">
-      <span class="usado" style="width:${pct(p.utilizados)}%"></span><span class="pend" style="width:${pct(p.pendientes)}%"></span><span class="libre" style="width:${pct(Math.max(p.disponibles, 0))}%"></span>
+  return `<div class="portal-barra" role="img" aria-label="${usados} usados, ${p.pendientes} pendientes, ${p.disponibles} disponibles">
+      <span class="usado" style="width:${pct(usados)}%"></span><span class="pend" style="width:${pct(p.pendientes)}%"></span><span class="libre" style="width:${pct(Math.max(p.disponibles, 0))}%"></span>
     </div>
-    <div class="portal-barra-leyenda"><span><i class="usado"></i>${p.utilizados} usado${p.utilizados === 1 ? '' : 's'}</span><span><i class="pend"></i>${p.pendientes} pendiente${p.pendientes === 1 ? '' : 's'}</span><span><i class="libre"></i>${p.disponibles} disponible${p.disponibles === 1 ? '' : 's'}</span></div>`;
+    <div class="portal-barra-leyenda"><span><i class="usado"></i>${usados} usado${usados === 1 ? '' : 's'}</span><span><i class="pend"></i>${p.pendientes} pendiente${p.pendientes === 1 ? '' : 's'}</span><span><i class="libre"></i>${p.disponibles} disponible${p.disponibles === 1 ? '' : 's'}</span></div>`;
 }
 
 function portalRender() {
@@ -243,7 +250,7 @@ function portalRender() {
             `Período ${escapeHtml(p.periodo)}`,
             `<strong>${p.disponibles}</strong> disponible${p.disponibles === 1 ? '' : 's'} · <span style="color:${usableHoy(p) ? 'var(--green)' : 'var(--amber)'}">${usableHoy(p) ? 'ya lo puedes usar' : 'desde el ' + fDate(periodoUsableDesde(p.id))}</span>`,
             `${portalBarraPeriodo(p)}
-             <div style="font-size:12px;color:var(--text-2);margin-top:8px">Te corresponden <strong>${p.totales}</strong> días${p.progresivos ? `, incluido${p.progresivos === 1 ? '' : 's'} ${p.progresivos} día${p.progresivos === 1 ? '' : 's'} progresivo${p.progresivos === 1 ? '' : 's'}` : ''}.</div>
+             <div style="font-size:12px;color:var(--text-2);margin-top:8px">Te corresponden <strong>${redondear(p.totales + portalDiasAntesApp(p))}</strong> días${p.progresivos ? `, incluido${p.progresivos === 1 ? '' : 's'} ${p.progresivos} día${p.progresivos === 1 ? '' : 's'} progresivo${p.progresivos === 1 ? '' : 's'}` : ''}.</div>
              ${p.observacion ? `<div style="font-size:11.5px;color:var(--text-3);margin-top:4px">${escapeHtml(p.observacion)}</div>` : ''}
              ${!usableHoy(p) && typeof portalHtmlGanado === 'function' ? portalHtmlGanado(p.id) : ''}`,
             'portal-desp-interno')).join('') : '<div class="portal-vacio">Aún no tienes períodos asignados.</div>')
