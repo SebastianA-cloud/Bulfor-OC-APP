@@ -236,7 +236,7 @@ function portalSeccionConfirmaciones() {
       <div class="portal-fila-equipo">
         <div style="min-width:0">
           <div style="font-weight:500">${rangoLegible(c.fecha_inicio, c.fecha_fin)}</div>
-          <div style="font-size:12px;color:var(--text-3)">${c.dias_habiles != null ? `${String(Number(c.dias_habiles)).replace('.', ',')} día${Number(c.dias_habiles) === 1 ? '' : 's'} hábiles · ` : ''}subida el ${fDate(c.subido)}</div>
+          <div style="font-size:12px;color:var(--text-3)">${c.dias_habiles != null ? `${String(Number(c.dias_habiles)).replace('.', ',')} día${Number(c.dias_habiles) === 1 ? '' : 's'} hábil${Number(c.dias_habiles) === 1 ? '' : 'es'} · ` : ''}subida el ${fDate(c.subido)}</div>
         </div>
         <button class="page-btn" style="padding:7px 12px;white-space:nowrap" onclick="portalVerConfirmacion(${c.id})"><i class="ti ti-eye" aria-hidden="true"></i> Ver</button>
       </div>`).join('')}</div>` : '<div class="portal-vacio">Todavía no hay confirmaciones firmadas subidas.</div>'}
