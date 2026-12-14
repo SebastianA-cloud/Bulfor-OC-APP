@@ -8935,8 +8935,6 @@ let vacSolicitudes    = [];   // vacaciones registradas
 let vacDistribucion   = [];   // de qué período sale cada tramo de días
 let feriados          = {};   // 'YYYY-MM-DD' -> nombre del feriado
 let vacAusencias      = [];   // licencias y otras ausencias (licencias-permisos.js)
-let vacPermisos       = [];   // permisos por horas o medios días (licencias-permisos.js)
-let vacRecuperaciones = [];   // horas recuperadas informadas por los trabajadores (licencias-permisos.js)
 
 let vacTab       = 'resumen';
 let vacCalendario = null;     // {anio, mes} del calendario, se fija al iniciar
@@ -9358,7 +9356,6 @@ function abrirFormPersonal(id) {
           ${campoRRHH('pf-email', 'Correo', `<input type="text" id="pf-email" value="${v('email')}" style="padding-left:12px">`)}
           ${campoRRHH('pf-telefono', 'Teléfono', `<input type="text" id="pf-telefono" value="${v('telefono')}" style="padding-left:12px">`)}
         </div>
-        ${campoRRHH('pf-horas-dia', 'Horas de una jornada diaria', `<input type="number" id="pf-horas-dia" min="1" max="12" step="0.1" value="${(p && p.horas_dia) || 8.4}" style="padding-left:12px;max-width:160px">`)}
         <div id="pf-error" style="display:none;font-size:12px;color:var(--red);margin-bottom:10px"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--border)">
           <div>${p ? `<button class="page-btn" style="padding:8px 14px;color:var(--red)" onclick="eliminarTrabajador(${p.id}, this)">Eliminar</button>` : ''}</div>
@@ -9392,9 +9389,6 @@ async function guardarTrabajador(id, btn) {
     email:         document.getElementById('pf-email').value.trim()    || null,
     telefono:      document.getElementById('pf-telefono').value.trim() || null,
   };
-  // Jornada diaria: solo se envía si es válida (la columna llega con la migración del 30-11-2026).
-  const horasDia = Number((document.getElementById('pf-horas-dia') || {}).value);
-  if (horasDia > 0 && horasDia <= 12) payload.horas_dia = horasDia;
   const original = btn.textContent;
   btn.disabled = true; btn.textContent = 'Guardando…';
   try {
@@ -9466,7 +9460,7 @@ function cambiarTabVac(tab) { vacTab = tab; renderVacaciones(); }
 function renderVacaciones() {
   const tabs = document.getElementById('vac-tabs');
   if (!tabs) return;
-  // Solo lo general. Licencias y permisos, historial y confirmaciones de cada
+  // Solo lo general. Licencias, historial y confirmaciones de cada
   // persona viven dentro de su ficha (pedido de Seba, 03-12-2026).
   const TABS_VAC = [['resumen', 'Resumen'], ['personal', 'Personal'], ['calendario', 'Calendario']];
   if (!TABS_VAC.some(([id]) => id === vacTab)) vacTab = 'resumen';
@@ -9588,8 +9582,8 @@ function alertasVacaciones() {
     texto: `<strong>${escapeHtml(p.nombre)}</strong> no tiene ningún período con días asignados.`,
     onclick: `navReset();abrirPerfilVacaciones(${p.id})` }));
 
-  // Permisos por horas y recuperaciones esperando respuesta (licencias-permisos.js).
-  if (typeof alertasPermisos === 'function') out.push(...alertasPermisos());
+  // Quién está con licencia o ausente hoy (licencias-permisos.js).
+  if (typeof alertasAusencias === 'function') out.push(...alertasAusencias());
   // Vacaciones terminadas sin su confirmación firmada (confirmaciones-vacaciones.js).
   if (typeof alertasConfirmaciones === 'function') out.push(...alertasConfirmaciones());
   return out;
@@ -9754,7 +9748,7 @@ function textoDistribucion(solicitudId) {
 // ═══════════════════════════════════════════════════════════════════════════
 // PERFIL DE VACACIONES DEL TRABAJADOR
 // ═══════════════════════════════════════════════════════════════════════════
-// Mini menú dentro de la ficha: Saldo · Historial · Licencias y permisos ·
+// Mini menú dentro de la ficha: Saldo · Historial · Licencias ·
 // Confirmaciones. Se
 // recuerda la pestaña mientras se vuelve a la misma persona (por ejemplo,
 // después de subir una confirmación); otra persona abre en "Saldo".
@@ -9763,13 +9757,9 @@ const vacFichaTabDe = id => (vacFichaTab.id === id ? vacFichaTab.tab : 'saldo');
 function vacFichaTabsHTML(id) {
   const nConf = typeof vacConfirmaciones !== 'undefined' ? vacConfirmaciones.filter(c => c.personal_id === id).length : 0;
   const nHist = solicitudesDe(id).length;
-  // Permisos o recuperaciones del trabajador que esperan respuesta.
-  const nLic = typeof vacPermisos !== 'undefined'
-    ? vacPermisos.filter(x => x.personal_id === id && x.estado === 'pendiente').length
-      + vacRecuperaciones.filter(x => x.personal_id === id && estadoRecup(x) === 'informada').length : 0;
   return `<div class="fpp-status-tabs" role="tablist" style="margin-bottom:16px;display:flex;gap:4px;flex-wrap:wrap">${[
     ['saldo', 'Saldo'], ['historial', `Historial${nHist ? ` (${nHist})` : ''}`],
-    ['licencias', `Licencias y permisos${nLic ? ` <span class="badge-estado warn" style="font-size:10.5px;padding:0 6px;margin-left:2px">${nLic}</span>` : ''}`], ['confirmaciones', `Confirmaciones${nConf ? ` (${nConf})` : ''}`],
+    ['licencias', 'Licencias'], ['confirmaciones', `Confirmaciones${nConf ? ` (${nConf})` : ''}`],
   ].map(([t, label]) => `<button role="tab" class="fpp-status-tab${vacFichaTabDe(id) === t ? ' active' : ''}" data-tab="${t}" onclick="vacFichaVerTab(${id}, '${t}')">${label}</button>`).join('')}</div>`;
 }
 function vacFichaVerTab(id, tab) {
@@ -10490,7 +10480,7 @@ function exportarVacaciones() {
         'Período utilizado': textoDistribucion(s.id), 'Estado': ESTADOS_VAC[s.estado].label,
       }))), 'Programadas');
 
-  // Licencias, permisos por horas y recuperaciones (licencias-permisos.js),
+  // Licencias y ausencias (licencias-permisos.js),
   // para tener todo el registro a mano ante una fiscalización.
   if (typeof hojasLicenciasPermisos === 'function') hojasLicenciasPermisos(libro);
   XLSX.writeFile(libro, `vacaciones_${hoy}.xlsx`);
