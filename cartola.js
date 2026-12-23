@@ -21,10 +21,17 @@
 //    marcan facturas que siguen sin fecha de pago, con fecha_pago = fecha del
 //    abono y estado_pago = "Pagado (cruce cartola: exacto)".
 //  - Lo que no calza queda en "Sin calce" para revisarlo a mano.
+//  - Algunos clientes transfieren sin RUT en la glosa (ej. "TRANSFER DE SIRAK
+//    LTDA"). Esos se reconocen por el nombre con CT_PAGADORES_POR_NOMBRE y se
+//    tratan como si el abono viniera del RUT de ese cliente.
 
 const CT_ESTADO = 'Pagado (cruce cartola: exacto)';
 const CT_DIAS_REGISTRADO = 20;
 const CT_RUT_TGR = '60805000-0';
+// Clientes que pagan con "TRANSFER DE <nombre>" (sin RUT): patrón de la glosa → RUT del cliente en la app
+const CT_PAGADORES_POR_NOMBRE = [
+  { patron: /TRANSFER DE SIRAK/i, rut: '76026253-6' },   // Sirak Prestaciones Clínicas (pedido de Seba, 23-12-2026)
+];
 let ctPropuesta = null;   // último resultado del cruce, para el botón "Marcar"
 
 // RUT sin puntos, en mayúscula y sin ceros a la izquierda ("061608502-6" → "61608502-6")
@@ -80,7 +87,7 @@ function ctAbonosDeLibro(wb) {
       const fecha = ctFecha(f[iFecha]);
       const monto = ctNumero(f[iAbono]);
       const desc = String(f[iDesc] || '');
-      const rut = (desc.match(/PRV\s+0*(\d{7,9}-[\dKk])/) || [])[1];
+      const rut = (desc.match(/PRV\s+0*(\d{7,9}-[\dKk])/) || [])[1] || (CT_PAGADORES_POR_NOMBRE.find(p => p.patron.test(desc)) || {}).rut;
       if (fecha && monto > 0 && rut) abonos.push({ fecha, monto, rut: ctRut(rut), doc: iDoc >= 0 ? String(f[iDoc] || '') : '', desc });
     });
   });
