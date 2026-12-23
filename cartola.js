@@ -3,8 +3,8 @@
 // de pagos que se sube a la app (no informan el pago en ese sistema), así que
 // sus facturas quedaban "pendientes" aunque la plata ya estaba en el banco.
 // Este módulo lee las cartolas de la cuenta corriente (Excel del banco),
-// toma los abonos "PAGO RECIBIDO PRV <RUT>" y los cruza con las facturas
-// pendientes de ese mismo RUT.
+// toma los abonos "PAGO RECIBIDO PRV <RUT>" (o "… RUT <RUT>", como los de
+// Omesa) y los cruza con las facturas pendientes de ese mismo RUT.
 //
 // Reglas (a propósito conservadoras):
 //  - Solo propone calces EXACTOS: el abono es igual al peso a 1, 2 o 3
@@ -87,7 +87,8 @@ function ctAbonosDeLibro(wb) {
       const fecha = ctFecha(f[iFecha]);
       const monto = ctNumero(f[iAbono]);
       const desc = String(f[iDesc] || '');
-      const rut = (desc.match(/PRV\s+0*(\d{7,9}-[\dKk])/) || [])[1] || (CT_PAGADORES_POR_NOMBRE.find(p => p.patron.test(desc)) || {}).rut;
+      // "PAGO RECIBIDO PRV <RUT>" (lo normal) o "ABONO TRANS. FONDOS AUTOSERVICIO RUT <RUT>" (así paga Omesa)
+      const rut = (desc.match(/(?:PRV|RUT)\s+0*(\d{7,9}-[\dKk])/) || [])[1] || (CT_PAGADORES_POR_NOMBRE.find(p => p.patron.test(desc)) || {}).rut;
       if (fecha && monto > 0 && rut) abonos.push({ fecha, monto, rut: ctRut(rut), doc: iDoc >= 0 ? String(f[iDoc] || '') : '', desc });
     });
   });
