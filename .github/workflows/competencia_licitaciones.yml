@@ -1,7 +1,8 @@
 name: Competencia en licitaciones (Datos Abiertos ChileCompra)
 
 # Guarda en Supabase (lic_lineas / lic_ofertas) los productos donde ofertó
-# Bulfor y lo que ofertó cada empresa. Solo vuelve a leer los últimos 3 meses:
+# Bulfor o algún competidor seguido (lic_competidores) y lo que ofertó cada
+# empresa. Solo vuelve a leer los últimos 3 meses:
 # ChileCompra actualiza esos archivos a medida que se adjudican las licitaciones.
 on:
   schedule:

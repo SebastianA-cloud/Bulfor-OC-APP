@@ -49,3 +49,11 @@
 .cmp-limpiar:hover { border-color: var(--red); color: var(--red); }
 .cmp-resultados { margin: 4px 0 10px; flex-wrap: wrap; }
 .cmp-cuenta { font-size: 11px; color: var(--text-3); margin-left: 3px; }
+
+/* Licitaciones de la competencia (30-12-2026) */
+.cmp-sel-comp { font-weight: 600; }
+.cmp-b-no { background: #FFF3D6; color: #8A5A00; }
+.cmp-hosp { margin: 0 0 12px; }
+.cmp-hosp summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 0; }
+.cmp-hosp .cmp-tabla { margin-top: 6px; }
+.cmp-aviso { font-size: 13px; background: #FFF3D6; color: #8A5A00; border-radius: 8px; padding: 8px 12px; margin: 12px 0 0; }
