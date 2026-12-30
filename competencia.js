@@ -1,7 +1,10 @@
 // ─── Competencia en licitaciones ────────────────────────────────────────────
 // Órdenes de compra › Competencia en licitaciones.
-// Muestra SOLO los productos donde ofertó Bulfor en licitaciones de Mercado
-// Público, con lo que ofertó la competencia en esos mismos productos.
+// Resumen, Nuestras ofertas y Competidores usan SOLO los productos donde
+// ofertó Bulfor (con_bulfor = true), con lo que ofertó la competencia en esos
+// mismos productos. La pestaña "Licitaciones de la competencia" muestra todo
+// lo que ofertó un competidor, también donde Bulfor no participó (pedido de
+// Seba, 30-12-2026); se carga por competidor, al elegirlo.
 // Datos: lic_lineas (un producto), lic_ofertas (cada empresa que ofertó) y
 // lic_competidores (lista editable de competidores a seguir). Los carga cada
 // lunes la sincronización competencia_licitaciones.py (Datos Abiertos de
@@ -13,8 +16,10 @@ const cmpState = {
   cargado: false, cargando: false,
   lineas: [], ofertas: [], competidores: [],
   porLinea: new Map(),        // clave_linea -> [ofertas]
-  vista: 'resumen',           // resumen | ofertas | competidores
+  vista: 'resumen',           // resumen | ofertas | licitaciones | competidores
   q: '', resultado: 'todas', desde: '', hasta: '', competidor: 'todos', pagina: 1,
+  // "Licitaciones de la competencia": datos por competidor (se cargan al elegirlo).
+  cc: { rut: '', datos: {}, cargando: '', q: '', desde: '', hasta: '', donde: 'todas', resultado: 'todas', pagina: 1 },
   demo: new URLSearchParams(location.search).get('competencia_demo') === '1',
 };
 const CMP_POR_PAGINA = 15;
@@ -46,8 +51,8 @@ async function cmpInit() {
       Object.assign(cmpState, JSON.parse(JSON.stringify(window.CMP_DEMO)));
     } else {
       const [lineas, ofertas, comp] = await Promise.all([
-        fetchAll('lic_lineas', 'select=*&order=fecha_publicacion.desc'),
-        fetchAll('lic_ofertas', 'select=clave_linea,rut_proveedor,proveedor,nombre_fantasia,precio_unitario,cantidad_ofertada,estado_oferta,seleccionada'),
+        fetchAll('lic_lineas', 'select=*&con_bulfor=eq.true&order=fecha_publicacion.desc'),
+        fetchAll('lic_ofertas', 'select=clave_linea,rut_proveedor,proveedor,nombre_fantasia,precio_unitario,cantidad_ofertada,estado_oferta,seleccionada&con_bulfor=eq.true'),
         fetchAll('lic_competidores', 'select=*&order=nombre'),
       ]);
       cmpState.lineas = lineas; cmpState.ofertas = ofertas; cmpState.competidores = comp;
@@ -72,19 +77,22 @@ function cmpIndexar() {
     if (!cmpState.porLinea.has(o.clave_linea)) cmpState.porLinea.set(o.clave_linea, []);
     cmpState.porLinea.get(o.clave_linea).push(o);
   });
-  cmpState.lineas.forEach(l => {
-    const ofs = cmpState.porLinea.get(l.clave) || [];
-    const b = ofs.find(o => o.rut_proveedor === CMP_RUT_BULFOR);
-    const ganadoras = ofs.filter(o => o.seleccionada).sort((a, b2) => (a.precio_unitario ?? 1e18) - (b2.precio_unitario ?? 1e18));
-    l._bulfor = b ? Number(b.precio_unitario) : null;
-    l._bulforRechazada = b && b.estado_oferta === 'Rechazada';
-    l._ganadoras = ganadoras;
-    l._resultado = ganadoras.some(o => o.rut_proveedor === CMP_RUT_BULFOR) ? 'gano' : (ganadoras.length ? 'perdio' : 'sin');
-    l._precioGanador = ganadoras.length ? Number(ganadoras[0].precio_unitario) : null;
-    l._nOfertas = ofs.length;
-    l._texto = [l.licitacion, l.descripcion, l.producto_generico, l.organismo, l.unidad_compradora,
-      ...ofs.map(o => o.proveedor + ' ' + (o.nombre_fantasia || ''))].join(' ');
-  });
+  cmpState.lineas.forEach(l => cmpCalcularLinea(l, cmpState.porLinea.get(l.clave) || []));
+  cmpState.porClave = new Map(cmpState.lineas.map(l => [l.clave, l]));
+}
+
+// Precio de Bulfor, ganadores y resultado de un producto a partir de sus ofertas.
+function cmpCalcularLinea(l, ofs) {
+  const b = ofs.find(o => o.rut_proveedor === CMP_RUT_BULFOR);
+  const ganadoras = ofs.filter(o => o.seleccionada).sort((a, b2) => (a.precio_unitario ?? 1e18) - (b2.precio_unitario ?? 1e18));
+  l._bulfor = b ? Number(b.precio_unitario) : null;
+  l._bulforRechazada = b && b.estado_oferta === 'Rechazada';
+  l._ganadoras = ganadoras;
+  l._resultado = ganadoras.some(o => o.rut_proveedor === CMP_RUT_BULFOR) ? 'gano' : (ganadoras.length ? 'perdio' : 'sin');
+  l._precioGanador = ganadoras.length ? Number(ganadoras[0].precio_unitario) : null;
+  l._nOfertas = ofs.length;
+  l._texto = [l.licitacion, l.descripcion, l.producto_generico, l.organismo, l.unidad_compradora,
+    ...ofs.map(o => o.proveedor + ' ' + (o.nombre_fantasia || ''))].join(' ');
 }
 
 function cmpPrecioDe(clave, rut) {
@@ -100,7 +108,7 @@ function cmpNombreGanador(l) {
 function cmpRender() {
   const cont = document.getElementById('cmp-contenido');
   if (!cont) return;
-  const tabs = [['resumen', 'Resumen'], ['ofertas', 'Nuestras ofertas'], ['competidores', 'Competidores']];
+  const tabs = [['resumen', 'Resumen'], ['ofertas', 'Nuestras ofertas'], ['licitaciones', 'Licitaciones de la competencia'], ['competidores', 'Competidores']];
   const ultima = cmpState.lineas.reduce((m, l) => (l.fecha_publicacion || '') > m ? l.fecha_publicacion : m, '');
   let html = `<div class="cmp-cab">
       <div class="fpp-status-tabs" id="cmp-tabs">${tabs.map(([k, t]) =>
@@ -110,6 +118,7 @@ function cmpRender() {
   if (!cmpState.lineas.length) html += '<div class="cmp-vacio">Aún no hay licitaciones cargadas.</div>';
   else if (cmpState.vista === 'resumen') html += cmpHtmlResumen();
   else if (cmpState.vista === 'ofertas') html += cmpHtmlOfertas();
+  else if (cmpState.vista === 'licitaciones') html += cmpHtmlLicitaciones();
   else html += cmpHtmlCompetidores();
   cont.innerHTML = html;
   cmpEtiquetar(cont);
@@ -282,6 +291,190 @@ function cmpBuscar(v) {
 function cmpFiltro(k, v) { cmpState[k] = v; cmpState.pagina = 1; cmpRender(); }
 function cmpPagina(d) { cmpState.pagina += d; cmpRender(); document.getElementById('cmp-contenido')?.scrollIntoView({ block: 'start' }); }
 
+// ─── Licitaciones de la competencia ─────────────────────────────────────────
+// Todo lo que ofertó UN competidor, también donde Bulfor no participó. Se
+// carga al elegir el competidor (son miles de ofertas en total) y queda en
+// memoria mientras la página esté abierta.
+async function cmpCargarCompetidor(rut) {
+  const cc = cmpState.cc;
+  if (cc.datos[rut] || cc.cargando === rut) return;
+  cc.cargando = rut;
+  try {
+    const filas = await fetchAll('lic_ofertas',
+      `select=clave_linea,precio_unitario,estado_oferta,seleccionada,lic_lineas(*)&rut_proveedor=eq.${encodeURIComponent(rut)}`);
+    cc.datos[rut] = filas.filter(o => o.lic_lineas).map(o => {
+      const l = o.lic_lineas;
+      const ganadores = String(l.ruts_ganadores || '').split(',').filter(Boolean);
+      return {
+        ...l,
+        _precio: o.precio_unitario != null ? Number(o.precio_unitario) : null,
+        _rechazada: o.estado_oferta === 'Rechazada',
+        // Resultado del competidor en ese producto
+        _res: o.seleccionada ? 'gano' : (ganadores.length ? 'perdio' : 'sin'),
+        _texto: [l.licitacion, l.descripcion, l.producto_generico, l.organismo, l.unidad_compradora, l.ganadores].join(' '),
+      };
+    }).sort((a, b) => String(b.fecha_publicacion || '').localeCompare(String(a.fecha_publicacion || '')));
+  } catch (e) {
+    console.error(e);
+    cc.datos[rut] = null;
+    toast('No se pudieron cargar las licitaciones de ese competidor.', 'err');
+  } finally {
+    cc.cargando = '';
+  }
+  if (cmpState.vista === 'licitaciones' && cc.rut === rut) cmpRender();
+}
+
+// Filtros de la vista. "sinDonde"/"sinResultado" dejan fuera ese filtro (para
+// contar cuántas hay en cada pestaña).
+function cmpLicFiltradas({ sinDonde = false, sinResultado = false } = {}) {
+  const cc = cmpState.cc, q = cc.q.trim();
+  return (cc.datos[cc.rut] || []).filter(l => {
+    const f = String(l.fecha_publicacion || '').slice(0, 10);
+    if (cc.desde && (!f || f < cc.desde)) return false;
+    if (cc.hasta && (!f || f > cc.hasta)) return false;
+    if (!sinDonde && cc.donde === 'sin' && l.con_bulfor) return false;
+    if (!sinDonde && cc.donde === 'con' && !l.con_bulfor) return false;
+    if (!sinResultado && cc.resultado !== 'todas' && l._res !== cc.resultado) return false;
+    return !q || coincideBusqueda(l._texto, q);
+  });
+}
+
+function cmpLicFiltro(k, v) { cmpState.cc[k] = v || ''; cmpState.cc.pagina = 1; cmpRender(); }
+function cmpLicCompetidor(rut) { cmpState.cc.rut = rut; cmpState.cc.pagina = 1; cmpRender(); }
+function cmpLicPagina(d) { cmpState.cc.pagina += d; cmpRender(); document.getElementById('cmp-contenido')?.scrollIntoView({ block: 'start' }); }
+let cmpTimerLic = null;
+function cmpLicBuscar(v) {
+  cmpState.cc.q = v; cmpState.cc.pagina = 1;
+  clearTimeout(cmpTimerLic);
+  cmpTimerLic = setTimeout(() => {
+    cmpRender();
+    const inp = document.getElementById('cmp-lic-q');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }, 250);
+}
+// Clic en un hospital del recuadro: se busca por su nombre.
+function cmpLicHospital(nombre) { cmpState.cc.q = nombre; cmpState.cc.pagina = 1; cmpRender(); }
+
+function cmpHtmlLicitaciones() {
+  const cc = cmpState.cc;
+  const activos = cmpActivos();
+  if (!activos.length) return '<div class="cmp-vacio">No hay competidores seguidos. Agrégalos en la pestaña Competidores.</div>';
+  if (!activos.some(c => c.rut === cc.rut)) cc.rut = activos[0].rut;
+  const nombre = cmpNombre(cc.rut);
+  const selector = `<select onchange="cmpLicCompetidor(this.value)" aria-label="Competidor" class="cmp-sel-comp">${activos.map(c =>
+    `<option value="${cmpEsc(c.rut)}"${c.rut === cc.rut ? ' selected' : ''}>${cmpEsc(c.nombre)}</option>`).join('')}</select>`;
+  const datos = cc.datos[cc.rut];
+  if (datos === undefined) {
+    cmpCargarCompetidor(cc.rut);
+    return `<div class="toolbar cmp-toolbar">${selector}</div><div class="cmp-vacio">Cargando las licitaciones de ${cmpEsc(nombre)}…</div>`;
+  }
+  if (datos === null) return `<div class="toolbar cmp-toolbar">${selector}</div><div class="cmp-vacio">No se pudieron cargar los datos. Recarga la página.</div>`;
+
+  // Indicadores (con el rango de fechas y la búsqueda, sin pestañas)
+  const base = cmpLicFiltradas({ sinDonde: true, sinResultado: true });
+  const lic = new Set(base.map(l => l.licitacion)).size;
+  const gano = base.filter(l => l._res === 'gano').length;
+  const adj = base.filter(l => l._res !== 'sin').length;
+  const sinB = base.filter(l => !l.con_bulfor);
+  const licSinB = new Set(sinB.map(l => l.licitacion)).size;
+
+  // Hospitales donde más ofertó (con los filtros actuales, sin el de resultado)
+  const porHosp = new Map();
+  cmpLicFiltradas({ sinResultado: true }).forEach(l => {
+    const k = l.organismo || '—';
+    const h = porHosp.get(k) || { nombre: k, productos: 0, lic: new Set(), gano: 0, conB: 0 };
+    h.productos++; h.lic.add(l.licitacion); if (l._res === 'gano') h.gano++; if (l.con_bulfor) h.conB++;
+    porHosp.set(k, h);
+  });
+  const hosp = [...porHosp.values()].sort((a, b) => b.productos - a.productos).slice(0, 12);
+
+  const lista = cmpLicFiltradas();
+  const paginas = Math.max(1, Math.ceil(lista.length / CMP_POR_PAGINA));
+  cc.pagina = Math.min(Math.max(1, cc.pagina), paginas);
+  const ini = (cc.pagina - 1) * CMP_POR_PAGINA;
+  const cuentaDonde = cmpLicFiltradas({ sinDonde: true });
+  const donde = { todas: 'Todas', sin: 'Donde Bulfor no participó', con: 'Donde coincidimos' };
+  const nDonde = k => k === 'todas' ? cuentaDonde.length : cuentaDonde.filter(l => k === 'sin' ? !l.con_bulfor : l.con_bulfor).length;
+  const fechas = datos.map(l => String(l.fecha_publicacion || '').slice(0, 10)).filter(Boolean).sort();
+  const badge = r => r === 'gano' ? '<span class="cmp-badge cmp-b-gano">Ganó</span>'
+    : r === 'perdio' ? '<span class="cmp-badge cmp-b-perdio">Perdió</span>' : '<span class="cmp-badge">Sin adjudicar</span>';
+  const filas = lista.slice(ini, ini + CMP_POR_PAGINA).map(l => {
+    const b = l.con_bulfor ? cmpState.porClave.get(l.clave) : null;
+    return `<tr class="cmp-click" onclick="cmpAbrirFicha('${cmpEsc(l.clave)}')">
+      <td>${cmpFecha(l.fecha_publicacion)}</td>
+      <td class="cmp-izq cmp-prod"><div>${cmpEsc(l.descripcion || l.producto_generico)}</div><div class="cmp-gris">${cmpEsc(l.organismo)} · ${cmpEsc(l.licitacion)}</div></td>
+      <td>${cmpEsc(l.unidad_medida || '')}</td>
+      <td><strong>${cmpPeso(l._precio)}</strong>${l._rechazada ? '<div class="cmp-gris">rechazada</div>' : ''}</td>
+      <td>${l.ganadores ? `${cmpPeso(l.precio_ganador)}<div class="cmp-gris">${cmpEsc(l.ganadores)}</div>` : '—'}</td>
+      <td>${badge(l._res)}<div class="cmp-gris">${l.n_ofertas ? l.n_ofertas + (l.n_ofertas === 1 ? ' oferta' : ' ofertas') : ''}</div></td>
+      <td>${l.con_bulfor ? (b ? cmpPeso(b._bulfor) : 'Sí') : '<span class="cmp-badge cmp-b-no">No participó</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div class="toolbar cmp-toolbar">
+      ${selector}
+      <div class="search-wrap"><span class="search-icon"><i class="ti ti-search"></i></span>
+        <input type="text" id="cmp-lic-q" placeholder="Buscar producto, hospital o licitación…" value="${cmpEsc(cc.q)}" oninput="cmpLicBuscar(this.value)">
+      </div>
+      <div class="cmp-fechas" role="group" aria-label="Rango de fechas de publicación">
+        <label>Desde <input type="date" value="${cc.desde}" min="${fechas[0] || ''}" max="${cc.hasta || fechas[fechas.length - 1] || ''}" onchange="cmpLicFiltro('desde',this.value)"></label>
+        <label>Hasta <input type="date" value="${cc.hasta}" min="${cc.desde || fechas[0] || ''}" max="${fechas[fechas.length - 1] || ''}" onchange="cmpLicFiltro('hasta',this.value)"></label>
+        ${cc.desde || cc.hasta ? '<button type="button" class="cmp-limpiar" onclick="cmpLicFiltro(\'desde\');cmpLicFiltro(\'hasta\')" title="Quitar el rango de fechas">✕</button>' : ''}
+      </div>
+      <select onchange="cmpLicFiltro('resultado',this.value)" aria-label="Resultado">${Object.entries({ todas: 'Cualquier resultado', gano: `Ganó ${nombre}`, perdio: `Perdió ${nombre}`, sin: 'Sin adjudicar' }).map(([k, t]) =>
+        `<option value="${k}"${cc.resultado === k ? ' selected' : ''}>${cmpEsc(t)}</option>`).join('')}</select>
+      <button class="page-btn" onclick="cmpLicExcel()" title="Descargar lo filtrado a Excel"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i> Excel</button>
+    </div>
+    <div class="stats cmp-kpis">
+      <div class="stat"><div class="stat-label">Productos ofertados</div><div class="stat-val">${base.length.toLocaleString('es-CL')}</div><div class="cmp-sub">en ${lic.toLocaleString('es-CL')} licitaciones</div></div>
+      <div class="stat"><div class="stat-label">Ganó</div><div class="stat-val cmp-verde">${gano.toLocaleString('es-CL')}</div><div class="cmp-sub">${adj ? Math.round(100 * gano / adj) + '% de los adjudicados' : ''}</div></div>
+      <div class="stat"><div class="stat-label">Donde Bulfor no participó</div><div class="stat-val">${sinB.length.toLocaleString('es-CL')}</div><div class="cmp-sub">productos en ${licSinB.toLocaleString('es-CL')} licitaciones</div></div>
+      <div class="stat"><div class="stat-label">Hospitales y organismos</div><div class="stat-val">${new Set(base.map(l => l.organismo)).size.toLocaleString('es-CL')}</div></div>
+    </div>
+    ${hosp.length ? `<details class="cmp-hosp"><summary>Dónde más oferta ${cmpEsc(nombre)}</summary>
+      <div class="table-card tabla-centrada cmp-tabla"><table>
+        <thead><tr><th>Hospital u organismo</th><th>Productos</th><th>Licitaciones</th><th>Ganó</th><th>Con Bulfor</th></tr></thead>
+        <tbody>${hosp.map(h => `<tr class="cmp-click" onclick="cmpLicHospital(this.dataset.n)" data-n="${cmpEsc(h.nombre)}" title="Ver solo este organismo">
+          <td class="cmp-izq">${cmpEsc(h.nombre)}</td><td>${h.productos}</td><td>${h.lic.size}</td><td>${h.gano}</td>
+          <td>${h.conB}${h.conB < h.productos ? ` <span class="cmp-gris">(${h.productos - h.conB} sin Bulfor)</span>` : ''}</td></tr>`).join('')}
+        </tbody></table></div></details>` : ''}
+    <div class="fpp-status-tabs cmp-resultados" role="group" aria-label="Participación de Bulfor">${Object.entries(donde).map(([k, t]) =>
+      `<button type="button" class="fpp-status-tab${cc.donde === k ? ' active' : ''}" aria-pressed="${cc.donde === k}" onclick="cmpLicFiltro('donde','${k}')">${t} <span class="cmp-cuenta">${nDonde(k).toLocaleString('es-CL')}</span></button>`).join('')}</div>
+    <div class="cmp-info">${lista.length.toLocaleString('es-CL')} productos</div>
+    <div class="table-card tabla-centrada cmp-tabla">
+      <table>
+        <thead><tr><th>Fecha</th><th>Producto</th><th>Unidad</th><th>Precio ${cmpEsc(nombre)}</th><th>Ganador</th><th>Resultado ${cmpEsc(nombre)}</th><th>Bulfor</th></tr></thead>
+        <tbody>${filas || '<tr><td colspan="7" class="cmp-vacio">Sin resultados.</td></tr>'}</tbody>
+      </table>
+    </div>
+    ${paginas > 1 ? `<div class="cmp-paginas">
+      <button class="page-btn" ${cc.pagina <= 1 ? 'disabled' : ''} onclick="cmpLicPagina(-1)">‹ Anterior</button>
+      <span>Página ${cc.pagina} de ${paginas}</span>
+      <button class="page-btn" ${cc.pagina >= paginas ? 'disabled' : ''} onclick="cmpLicPagina(1)">Siguiente ›</button></div>` : ''}
+    <p class="cmp-ayuda">Incluye todas las licitaciones donde ofertó ${cmpEsc(nombre)} desde enero 2025, también las que Bulfor no ofertó.
+      Los competidores que se agreguen después traen sus licitaciones desde la siguiente actualización (últimos 3 meses).</p>`;
+}
+
+function cmpLicExcel() {
+  const cc = cmpState.cc, nombre = cmpNombre(cc.rut) || 'Competidor';
+  const filas = cmpLicFiltradas().map(l => {
+    const b = l.con_bulfor ? cmpState.porClave.get(l.clave) : null;
+    return {
+      'Fecha publicación': l.fecha_publicacion, 'Licitación': l.licitacion, 'Organismo': l.organismo,
+      'Producto': l.descripcion || l.producto_generico, 'Unidad': l.unidad_medida, 'Cantidad pedida': l.cantidad,
+      ['Precio ' + nombre]: l._precio, ['Oferta ' + nombre]: l._rechazada ? 'Rechazada' : 'Aceptada',
+      ['Resultado ' + nombre]: { gano: 'Ganó', perdio: 'Perdió', sin: 'Sin adjudicar' }[l._res],
+      'Ganador': l.ganadores || '', 'Precio ganador': l.precio_ganador, 'Ofertas en el producto': l.n_ofertas,
+      'Bulfor participó': l.con_bulfor ? 'Sí' : 'No', 'Precio Bulfor': b ? b._bulfor : null,
+      'Ficha Mercado Público': l.link,
+    };
+  });
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Licitaciones');
+  XLSX.writeFile(libro, `licitaciones_${nombre.replace(/\W+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
 // Palabras que identifican el producto en la descripción del comprador: se
 // quitan códigos, números, unidades y formas farmacéuticas (cada hospital las
 // escribe distinto). "914-4034 CAPTOPRIL 5MG/ML X 30ML" → ["CAPTOPRIL"].
@@ -300,10 +493,20 @@ function cmpPalabrasClave(texto, max = 2) {
 // Todas las ofertas de ese producto (de menor a mayor precio) y el historial:
 // otras veces que Bulfor ofertó el mismo producto (mismas palabras clave en
 // la descripción; el código ONU es demasiado general para esto).
-function cmpAbrirFicha(clave) {
-  const l = cmpState.lineas.find(x => x.clave === clave);
-  if (!l) return;
-  const ofs = (cmpState.porLinea.get(clave) || []).slice()
+async function cmpAbrirFicha(clave) {
+  let l = cmpState.porClave.get(clave), ofs0 = cmpState.porLinea.get(clave);
+  if (!l) {
+    // Producto donde Bulfor no ofertó: se trae con todas sus ofertas.
+    try {
+      const [ls, os] = await Promise.all([
+        fetchAll('lic_lineas', `select=*&clave=eq.${encodeURIComponent(clave)}`),
+        fetchAll('lic_ofertas', `select=clave_linea,rut_proveedor,proveedor,nombre_fantasia,precio_unitario,cantidad_ofertada,estado_oferta,seleccionada&clave_linea=eq.${encodeURIComponent(clave)}`),
+      ]);
+      if (!ls.length) return;
+      l = ls[0]; ofs0 = os; cmpCalcularLinea(l, os);
+    } catch (e) { console.error(e); toast('No se pudo abrir el producto.', 'err'); return; }
+  }
+  const ofs = (ofs0 || []).slice()
     .sort((a, b) => (a.estado_oferta === 'Rechazada') - (b.estado_oferta === 'Rechazada') || (a.precio_unitario ?? 1e18) - (b.precio_unitario ?? 1e18));
   const filasOf = ofs.map(o => {
     const esB = o.rut_proveedor === CMP_RUT_BULFOR;
@@ -352,6 +555,7 @@ function cmpAbrirFicha(clave) {
         <div class="table-card tabla-centrada cmp-tabla"><table>
           <thead><tr><th>Empresa</th><th>Precio unitario neto</th><th>vs Bulfor</th><th>Estado</th><th></th></tr></thead>
           <tbody>${filasOf}</tbody></table></div>
+        ${l.con_bulfor === false ? '<p class="cmp-aviso">Bulfor no ofertó en este producto.</p>' : ''}
         <h4 class="cmp-h4">Otras veces que ofertamos este producto${clave2.length ? ` <span class="cmp-gris">(descripción con "${cmpEsc(clave2.join(' ').toLowerCase())}")</span>` : ''}</h4>
         ${hist.length ? `<div class="table-card tabla-centrada cmp-tabla"><table>
           <thead><tr><th>Fecha</th><th>Producto</th><th>Unidad</th><th>Bulfor</th><th>Ganador</th></tr></thead>

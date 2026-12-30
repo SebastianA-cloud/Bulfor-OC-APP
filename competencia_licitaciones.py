@@ -5,6 +5,10 @@ Descarga los archivos mensuales de "Datos Abiertos" de ChileCompra (licitaciones
 y arma un Excel para comparar los precios de Bulfor con los de la competencia,
 SOLO en los productos donde ofertó Bulfor.
 
+Con --supabase guarda en la base los productos donde ofertó Bulfor Y los de
+los competidores seguidos (aunque Bulfor no haya participado), con todas las
+ofertas de cada producto. La columna con_bulfor los distingue (30-12-2026).
+
 ¿Por qué Datos Abiertos y no la API de Mercado Público?
   La API solo dice quién GANÓ cada producto. Los archivos mensuales de Datos
   Abiertos traen UNA FILA POR CADA OFERTA en cada producto (todas las empresas
@@ -115,11 +119,13 @@ def numero(serie):
     return pd.to_numeric(serie.astype(str).str.replace(",", ".", regex=False), errors="coerce")
 
 
-def leer_mes(ruta):
-    """Lee el CSV del ZIP y deja solo los productos (líneas) donde ofertó Bulfor,
-    con TODAS las ofertas de esos productos (también las de otras empresas).
-    Lo que la competencia ofertó donde Bulfor no participó se descarta (pedido
-    de Seba, 09-11-2026)."""
+def leer_mes(ruta, ruts_seguidos=()):
+    """Lee el CSV del ZIP y deja solo los productos (líneas) donde ofertó Bulfor
+    o alguno de los competidores seguidos, con TODAS las ofertas de esos
+    productos (también las de otras empresas, para saber quién ganó).
+    La columna con_bulfor marca si Bulfor ofertó en ese producto.
+    Antes solo se guardaban los productos de Bulfor (09-11-2026); desde el
+    30-12-2026 Seba pidió ver también todas las licitaciones de la competencia."""
     with zipfile.ZipFile(ruta) as z:
         nombre_csv = [n for n in z.namelist() if n.lower().endswith(".csv")][0]
         with z.open(nombre_csv) as f:
@@ -130,7 +136,9 @@ def leer_mes(ruta):
             )
     linea = df["CodigoExterno"] + "|" + df["Codigoitem"].astype(str)
     lineas_bulfor = set(linea[df["RutProveedor"] == RUT_BULFOR])
-    df = df[linea.isin(lineas_bulfor)].copy()
+    lineas_comp = set(linea[df["RutProveedor"].isin(set(ruts_seguidos))])
+    df = df[linea.isin(lineas_bulfor | lineas_comp)].copy()
+    df["con_bulfor"] = (df["CodigoExterno"] + "|" + df["Codigoitem"].astype(str)).isin(lineas_bulfor)
     for c in NUMERICAS:
         if c in df:
             df[c] = numero(df[c])
@@ -146,9 +154,9 @@ def limpiar_descripcion(texto):
     return " ".join(texto.replace("\t", " ").split())
 
 
-def preparar(df):
+def preparar(df, nombres=None):
     df = df.copy()
-    df["Empresa"] = df["RutProveedor"].map(NOMBRES).fillna(df["NombreProveedor"])
+    df["Empresa"] = df["RutProveedor"].map(nombres or NOMBRES).fillna(df["NombreProveedor"])
     df["Seleccionada"] = df["Oferta seleccionada"].eq("Seleccionada")
     df["Producto"] = df["Descripcion linea Adquisicion"].map(limpiar_descripcion)
     df["Fecha publicación"] = pd.to_datetime(df["FechaPublicacion"], errors="coerce").dt.date
@@ -351,12 +359,31 @@ def _num(v):
         return None
 
 
+def resumen_lineas(df):
+    """Por producto: cuántas empresas ofertaron, quién ganó (nombres y RUT,
+    puede haber más de uno si se adjudicó a varios), el precio ganador más
+    bajo y el precio más bajo ofertado. Se guarda en lic_lineas para que la
+    vista "Licitaciones de la competencia" no tenga que traer todas las
+    ofertas de todos los productos."""
+    sel = df[df["Seleccionada"]].sort_values("Precio unitario")
+    gan = sel.groupby("clave_linea").agg(
+        ganadores=("Empresa", lambda s: " / ".join(dict.fromkeys(s.astype(str)))),
+        ruts_ganadores=("RutProveedor", lambda s: ",".join(dict.fromkeys(s.astype(str)))),
+        precio_ganador=("Precio unitario", "first"))
+    acep = df[df["Estado Oferta"].ne("Rechazada")]
+    minimo = acep.groupby("clave_linea").agg(precio_minimo=("Precio unitario", "min"))
+    n = df.groupby("clave_linea").agg(n_ofertas=("RutProveedor", "nunique"))
+    return n.join(gan, how="left").join(minimo, how="left")
+
+
 def filas_para_base(df):
     """Convierte las ofertas en filas para lic_lineas y lic_ofertas."""
     lin = df.drop_duplicates("clave_linea")
+    res = resumen_lineas(df)
     lineas = []
     for _, r in lin.iterrows():
         n = _num(r.get("Correlativo"))
+        s = res.loc[r["clave_linea"]]
         lineas.append({
             "clave": r["clave_linea"], "licitacion": r["CodigoExterno"],
             "codigo_item": str(r["Codigoitem"]), "n_linea": int(n) if n is not None else None,
@@ -367,6 +394,10 @@ def filas_para_base(df):
             "producto_generico": _txt(r.get("Nombre producto genrico")), "descripcion": _txt(r.get("Producto")),
             "unidad_medida": _txt(r.get("UnidadMedida")), "cantidad": _num(r.get("Cantidad")),
             "link": _txt(r.get("Link")),
+            "con_bulfor": bool(r["con_bulfor"]),
+            "n_ofertas": int(s["n_ofertas"]), "ganadores": _txt(s["ganadores"]),
+            "ruts_ganadores": _txt(s["ruts_ganadores"]), "precio_ganador": _num(s["precio_ganador"]),
+            "precio_minimo": _num(s["precio_minimo"]),
         })
     ofertas = []
     for _, r in df.drop_duplicates(["clave_linea", "RutProveedor"]).iterrows():
@@ -377,9 +408,24 @@ def filas_para_base(df):
             "proveedor": _txt(r.get("RazonSocialProveedor")), "nombre_fantasia": _txt(r.get("NombreProveedor")),
             "precio_unitario": _num(r.get("Precio unitario")), "cantidad_ofertada": _num(r.get("Cantidad Ofertada")),
             "moneda": _txt(r.get("Moneda de la Oferta")), "estado_oferta": _txt(r.get("Estado Oferta")),
-            "seleccionada": bool(r["Seleccionada"]),
+            "seleccionada": bool(r["Seleccionada"]), "con_bulfor": bool(r["con_bulfor"]),
         })
     return lineas, ofertas
+
+
+def competidores_de_la_base():
+    """Lista de competidores que se edita en la app (lic_competidores): así,
+    si Seba agrega uno, la próxima sincronización trae también sus
+    licitaciones. Si no hay conexión, se usa la lista fija de arriba."""
+    try:
+        from supabase import create_client
+        cli = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+        filas = cli.table("lic_competidores").select("rut,nombre").execute().data
+        if filas:
+            return {f["rut"]: f["nombre"] for f in filas}
+    except Exception as e:  # sin variables o sin red: lista fija
+        print(f"Aviso: se usa la lista fija de competidores ({e})", file=sys.stderr)
+    return dict(COMPETIDORES)
 
 
 def guardar_en_supabase(lineas, ofertas):
@@ -445,6 +491,9 @@ def main():
     meses = meses_entre(args.desde, args.hasta)
     if args.meses_recientes:
         meses = meses[-args.meses_recientes:]
+    # Competidores: los de la app al guardar en la base; la lista fija para el Excel.
+    competidores = competidores_de_la_base() if args.supabase else dict(COMPETIDORES)
+    nombres = {RUT_BULFOR: "Bulfor", **competidores}
     recientes = set(meses[-3:])  # se vuelven a descargar: ChileCompra los actualiza
     partes, ok, faltan = [], [], []
     for anio, mes in meses:
@@ -453,17 +502,18 @@ def main():
         if not ruta:
             faltan.append(etiqueta)
             continue
-        df_mes = leer_mes(ruta)
+        df_mes = leer_mes(ruta, competidores)
         if df_mes.empty and (anio, mes) in recientes:
             faltan.append(etiqueta + " (vacío)")
             continue
         partes.append(df_mes)
         ok.append(etiqueta)
-        print(f"{etiqueta}: {df_mes['CodigoExterno'].nunique()} licitaciones donde ofertó Bulfor", file=sys.stderr)
+        print(f"{etiqueta}: {df_mes['CodigoExterno'].nunique()} licitaciones "
+              f"({df_mes.loc[df_mes['con_bulfor'], 'CodigoExterno'].nunique()} con Bulfor)", file=sys.stderr)
 
     if not partes:
         sys.exit("No se pudo leer ningún mes.")
-    df = preparar(pd.concat(partes, ignore_index=True))
+    df = preparar(pd.concat(partes, ignore_index=True), nombres)
 
     if args.supabase or args.sql:
         lineas, ofertas = filas_para_base(df)
@@ -474,6 +524,8 @@ def main():
             guardar_en_supabase(lineas, ofertas)
         return
 
+    # El Excel de prueba sigue mostrando solo los productos de Bulfor.
+    df = df[df["con_bulfor"]]
     ganadores = tabla_ganadores(df)
     base = datos_linea(df)
 
